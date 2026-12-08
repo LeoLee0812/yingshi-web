@@ -2,13 +2,13 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, CACHE_DIR, diskPath, sha1 } from './cache.js';
+import { ROOT, CACHE_DIR, diskPath } from './cache.js';
 import { smartFetch, safeUrl, proxyStatus } from './net.js';
 import * as vod from './sources.js';
 import * as douban from './douban.js';
 import { playlist, segment } from './hls.js';
-import { fansub, airing, findAnime } from './subs.js';
-import { startAiSub, aiStatus } from './aisub.js';
+import { fansub, airing, findAnime, opensubs, koTitleByWikidata } from './subs.js';
+import { startAiSub, aiStatus, aiId } from './aisub.js';
 import { kofaRow, kofaGet, kofaSearch } from './kofa.js';
 import { feimaoConfig } from './feimao.js';
 
@@ -156,7 +156,7 @@ async function route(req, res) {
       const a = await findAnime({ title: s.title, original: s.original }).catch(() => null);
       if (a?.ko) return json(res, 200, { ko: a.ko });
     }
-    return json(res, 200, { ko: '' });
+    return json(res, 200, { ko: await koTitleByWikidata(s) });
   }
   if (p.startsWith('/api/kofa/')) return json(res, 200, kofaGet(decodeURIComponent(p.slice(10))) || {});
   if (p === '/api/kofa') return json(res, 200, { items: kofaRow(400) });
@@ -164,17 +164,21 @@ async function route(req, res) {
     const r = await fansub({ title: q('t'), original: q('o'), ep: Number(q('ep')) || 1 });
     return json(res, 200, r);
   }
+  if (p === '/api/subs/os') {
+    const info = q('db') ? await douban.subject(q('db')).catch(() => null) : null;
+    return json(res, 200, await opensubs({ info, ep: Number(q('ep')) || 1, dur: Number(q('dur')) || 0 }));
+  }
   if (p === '/api/subs/ai' && req.method === 'POST') {
     const b = await body(req);
     const u = safeUrl(b.url || '');
     if (!u) return json(res, 400, { error: 'bad url' });
-    return json(res, 200, startAiSub({ url: u, lang: b.lang || 'auto', port: PORT }));
+    return json(res, 200, startAiSub({ url: u, lang: b.lang || 'auto', from: b.from || 0, title: b.title || '', port: PORT }));
   }
   if (p === '/api/subs/ai-status') {
     const u = safeUrl(q('u'));
-    return json(res, 200, u ? aiStatus(sha1(`${u}|ko`)) : { state: 'none' });
+    return json(res, 200, u ? aiStatus(aiId(u)) : { state: 'none' });
   }
-  if (p.startsWith('/api/subs/ai/')) return json(res, 200, aiStatus(p.slice(13)));
+  if (p.startsWith('/api/subs/ai/')) return json(res, 200, aiStatus(p.slice(13), Number(q('since')) || 0));
   if (p === '/api/status') {
     const fm = await feimaoConfig().catch(() => null);
     return json(res, 200, { proxy: proxyStatus(), sources: vod.SOURCES.length, feimao: { online: !!fm?.online, rules: fm?.rules?.length || 0 } });

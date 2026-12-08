@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import zlib from 'node:zlib';
 import { getJson, getText, smartFetch } from './net.js';
 import { cached, memo } from './cache.js';
 import { norm } from './sources.js';
@@ -249,4 +250,107 @@ export async function fansub({ title, original, ep }) {
     if (cues?.length) return { found: true, anime, maker: c.name, blog: c.website, file: f.name, cues };
   }
   return { found: false, reason: 'episode-missing', anime, makers: caps.map((c) => ({ name: c.name, episode: c.episode, blog: c.website })) };
+}
+
+// ---------- 电影 / 美剧：OpenSubtitles 上现成的韩语字幕（真人翻译） ----------
+
+const OS_HEADERS = { 'x-user-agent': 'TemporaryUserAgent', 'user-agent': 'TemporaryUserAgent' };
+const isLatin = (s) => !!s && /^[\x20-\x7eÀ-ɏ]+$/.test(s) && /[a-z]/i.test(s);
+
+// 用 IMDb 的联想搜索把英文片名对到 tt 编号
+function imdbFind(names, year, tv) {
+  return cached('imdb-find', `${names.join('|')}|${year}|${tv ? 1 : 0}`, 30 * 24 * HOUR, async () => {
+    for (const name of names) {
+      const q = `${name}${year && !tv ? ` ${year}` : ''}`.toLowerCase();
+      const j = await getJson(`https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(q)}.json`, { prefer: 'proxy', timeout: 10000 }).catch(() => null);
+      const kinds = tv ? ['tvSeries', 'tvMiniSeries'] : ['movie', 'tvMovie'];
+      const list = (j?.d || []).filter((x) => /^tt\d+$/.test(x.id) && kinds.includes(x.qid));
+      const same = (x) => norm(x.l) === norm(name);
+      const near = (x) => !year || !x.y || Math.abs(x.y - year) <= 1;
+      const hit = list.find((x) => same(x) && (tv || near(x))) || list.find((x) => tv || near(x));
+      if (hit) return { id: hit.id, title: hit.l, year: hit.y };
+    }
+    return { none: true };
+  }).then((r) => (r?.none ? null : r));
+}
+
+// 片长 dur 和字幕最后一句 last 对不上时，试常见的帧率换算；返回缩放比例，都不合理返回 0
+function fitScale(dur, last) {
+  if (!last) return 1;
+  const ok = (k) => { const g = dur - last * k; return g >= -20 && g <= 900; };
+  for (const k of [1, 23.976 / 25, 25 / 23.976, 24 / 25, 25 / 24]) if (ok(k)) return k;
+  return 0;
+}
+const lastTs = (s) => { const m = String(s || '').match(/(\d+):(\d+):(\d+)/); return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0; };
+
+// info：豆瓣条目（title / original / aka / year / type）；ep：第几集；dur：视频时长（秒，可选）
+export async function opensubs({ info, ep = 1, dur = 0 }) {
+  if (!info) return { found: false, reason: 'no-info' };
+  const tv = info.type === 'tv';
+  const season = tv ? Number(norm(info.title).match(/第(\d+)季/)?.[1] || String(info.original).match(/Season\s*(\d+)/i)?.[1] || 1) : 0;
+  const names = [info.original, ...(info.aka || [])]
+    .map((s) => String(s || '').replace(/\s*Season\s*\d+\s*$/i, '').replace(/\s*第.+季\s*$/, '').trim())
+    .filter(isLatin);
+  if (!names.length) return { found: false, reason: 'no-english-title' };
+  const imdb = await imdbFind([...new Set(names)].slice(0, 3), info.year, tv);
+  if (!imdb) return { found: false, reason: 'no-imdb' };
+  const num = imdb.id.slice(2);
+  const path_ = tv ? `episode-${ep}/imdbid-${num}/season-${season}/sublanguageid-kor` : `imdbid-${num}/sublanguageid-kor`;
+  const list = await cached('os-search', path_, 3 * 24 * HOUR, () =>
+    getJson(`https://rest.opensubtitles.org/search/${path_}`, { prefer: 'proxy', timeout: 15000, headers: OS_HEADERS })).catch(() => []);
+  let cands = (list || []).filter((x) => String(x.SubSumCD) === '1' && String(x.SubForeignPartsOnly) !== '1'
+    && /^(srt|smi|ass|ssa|vtt)$/i.test(x.SubFormat || ''));
+  if (!cands.length) return { found: false, reason: 'no-korean-sub', imdb: imdb.id };
+  // 有视频时长就挑「最后一句 + 片尾演职员表」最贴近片长的版本；帧率不同（PAL 25 帧加速版很常见）就按比例缩放时间轴
+  const pick = (x) => {
+    const n = Number(x.SubDownloadsCnt) || 0;
+    if (!dur) return { k: 1, score: n };
+    const k = fitScale(dur, lastTs(x.SubLastTS));
+    if (!k) return { k: 1, score: -1e9 };
+    const gap = dur - lastTs(x.SubLastTS) * k;
+    return { k, score: -Math.abs(gap - 180) * 10 - (k === 1 ? 0 : 500) + Math.log10(n + 1) * 50 };
+  };
+  cands = cands.map((x) => ({ x, ...pick(x) })).sort((a, b) => b.score - a.score);
+  for (const { x, k } of cands.slice(0, 3)) {
+    const cues = await cached('os-file', String(x.IDSubtitleFile), 30 * 24 * HOUR, async () => {
+      const r = await smartFetch(x.SubDownloadLink, { prefer: 'proxy', timeout: 20000, headers: OS_HEADERS });
+      let buf = Buffer.from(await r.arrayBuffer());
+      if (buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf);
+      const enc = String(x.SubEncoding || '').toUpperCase();
+      const text = /949|EUC-KR|KS_C/.test(enc) ? new TextDecoder('euc-kr').decode(buf) : decodeText(buf);
+      const c = toCues(text, x.SubFileName || `x.${x.SubFormat}`);
+      return c.length ? c : null;
+    }).catch(() => null);
+    if (!cues?.length) continue;
+    // 用字幕真实的最后一句再校一次比例
+    const scale = dur ? (fitScale(dur, cues.at(-1).end / 1000) || k) : 1;
+    const out = scale === 1 ? cues : cues.map((c) => ({ ...c, start: Math.round(c.start * scale), end: Math.round(c.end * scale) }));
+    return { found: true, source: 'OpenSubtitles', release: x.MovieReleaseName?.trim() || x.SubFileName, imdb: imdb.id, scale, cues: out };
+  }
+  return { found: false, reason: 'download-failed', imdb: imdb.id };
+}
+
+// ---------- 韩国版片名：外语片用 IMDb 编号去 Wikidata 查韩语片名（如《肖申克的救赎》→ 쇼생크 탈출） ----------
+const WD_UA = { 'user-agent': 'yingshi-web/0.1 (personal use)' };
+export function koTitleByWikidata(info) {
+  if (!info) return Promise.resolve('');
+  return cached('wd-ko', String(info.db || info.title), 30 * 24 * HOUR, async () => {
+    const tv = info.type === 'tv';
+    const names = [info.original, ...(info.aka || [])]
+      .map((s) => String(s || '').replace(/\s*Season\s*\d+\s*$/i, '').trim()).filter(isLatin);
+    if (!names.length) return { ko: '' };
+    const imdb = await imdbFind([...new Set(names)].slice(0, 3), info.year, tv);
+    if (!imdb) return { ko: '' };
+    const s = await getJson(`https://www.wikidata.org/w/api.php?action=query&list=search&srsearch=haswbstatement:P345=${imdb.id}&format=json`,
+      { prefer: 'proxy', timeout: 10000, headers: WD_UA });
+    const qid = s?.query?.search?.[0]?.title;
+    if (!qid) return { ko: '' };
+    const e = await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qid}&props=labels&languages=ko&format=json`,
+      { prefer: 'proxy', timeout: 10000, headers: WD_UA });
+    let ko = e?.entities?.[qid]?.labels?.ko?.value || '';
+    // 剧集季标题补上「시즌 N」
+    const season = tv ? Number(norm(info.title).match(/第(\d+)季/)?.[1] || 0) : 0;
+    if (ko && season > 1) ko = `${ko} 시즌 ${season}`;
+    return { ko };
+  }).then((r) => r?.ko || '').catch(() => '');
 }

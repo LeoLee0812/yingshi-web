@@ -368,65 +368,81 @@ async function watch(params) {
     if (ep < opts[oi].eps.length - 1) load(oi, ep + 1, 0);
   });
 
-  // ---------- 韩语字幕 ----------
+  // ---------- 韩语字幕：字幕组（动漫）→ OpenSubtitles（电影/美剧）→ AI 边做边出 ----------
+  const dbId = params.get('db') || m.doubanId || '';
   const subs = (() => {
     const bar = $('.subbar');
     const need = lang !== 'ko';
     const offKey = `ys.off.${key}`;
     let offset = store.get(offKey, 0);
     let pos = store.get('ys.subpos', 'up');
-    let cues = null;
+    let cues = [];
     let who = '';
     let link = '';
     let track = null;
     let auto = LANG === 'ko';
     let seq = 0;
+    let ai = null;
+    let seekTimer = 0;
 
-    function draw() {
+    const mkCue = (c) => {
+      const s = (c.start + offset) / 1000;
+      const e2 = (c.end + offset) / 1000;
+      if (e2 <= 0) return null;
+      const cue = new VTTCue(Math.max(0, s), e2, c.text);
+      cue.line = pos === 'up' ? -3 : -1;
+      return cue;
+    };
+    function ensureTrack() {
       if (!track) track = video.addTextTrack('subtitles', '한국어', 'ko');
       track.mode = 'showing';
-      for (const c of [...(track.cues || [])]) track.removeCue(c);
-      if (!cues) { track.mode = 'disabled'; return; }
-      for (const c of cues) {
-        const s = (c.start + offset) / 1000;
-        const e2 = (c.end + offset) / 1000;
-        if (e2 <= 0) continue;
-        const cue = new VTTCue(Math.max(0, s), e2, c.text);
-        cue.line = pos === 'up' ? -3 : -1;
-        track.addCue(cue);
-      }
     }
+    function draw() {
+      ensureTrack();
+      for (const c of [...(track.cues || [])]) track.removeCue(c);
+      for (const c of cues) { const q = mkCue(c); if (q) track.addCue(q); }
+    }
+    function append(list) {
+      ensureTrack();
+      for (const c of list) { cues.push(c); const q = mkCue(c); if (q) track.addCue(q); }
+    }
+    const fmt = (ms) => `${ms > 0 ? '+' : ''}${(ms / 1000).toFixed(1)}s`;
+    const tools = () => `<button class="chip" data-act="minus">−0.5s</button><span class="state">${fmt(offset)}</span><button class="chip" data-act="plus">+0.5s</button>
+      <button class="chip" data-act="pos">${esc(t.pos)} ${pos === 'up' ? '↑' : '↓'}</button>`;
     function ui(state, extra = {}) {
       bar.hidden = !need;
       if (!need) return;
-      const fmt = (ms) => `${ms > 0 ? '+' : ''}${(ms / 1000).toFixed(1)}s`;
       if (state === 'on') {
-        bar.innerHTML = `<button class="chip on" data-act="off">${esc(t.subFrom(who))}</button>
-          ${link ? `<a class="chip" href="${esc(link)}" target="_blank" rel="noopener">↗</a>` : ''}
-          <button class="chip" data-act="minus">−0.5s</button><span class="state">${fmt(offset)}</span><button class="chip" data-act="plus">+0.5s</button>
-          <button class="chip" data-act="pos">${esc(t.pos)} ${pos === 'up' ? '↑' : '↓'}</button>`;
+        bar.innerHTML = `<button class="chip on" data-act="off">${esc(t.subFrom(who))}</button>${link ? `<a class="chip" href="${esc(link)}" target="_blank" rel="noopener">↗</a>` : ''}${tools()}`;
+      } else if (state === 'ai') {
+        const p = Math.round((extra.progress || 0) * 100);
+        bar.innerHTML = `<button class="chip on" data-act="off">${esc(t.aiMaking(p))}</button><span class="bar-fill"><i style="width:${p}%"></i></span>${tools()}`;
       } else if (state === 'idle') {
         bar.innerHTML = `<button class="chip" data-act="load">${esc(t.koSub)}</button>`;
       } else if (state === 'loading') {
         bar.innerHTML = `<button class="chip" disabled>${esc(t.koSub)}…</button>`;
       } else if (state === 'missing') {
         bar.innerHTML = `${extra.note ? `<span class="state">${esc(extra.note)}</span>` : ''}<button class="chip" data-act="ai">${esc(t.makeAi)}</button>`;
-      } else if (state === 'ai') {
-        const p = Math.round((extra.progress || 0) * 100);
-        bar.innerHTML = `<span class="state">${esc(t.subAi)} · ${esc(t.stage[extra.stage] || extra.stage)}${extra.stage !== 'error' ? ` ${p}%` : ''}</span>${extra.stage !== 'error' ? `<span class="bar-fill"><i style="width:${p}%"></i></span>` : `<button class="chip" data-act="ai">${esc(t.makeAi)}</button>`}`;
+      } else if (state === 'aierr') {
+        bar.innerHTML = `<span class="state">${esc(t.aiFail)}</span><button class="chip" data-act="ai">${esc(t.retry)}</button>`;
       }
     }
     function apply(c, w, l = '') {
-      cues = c;
+      ai = null;
+      clearInterval(P.subPoll);
+      cues = c.slice();
       who = w;
       link = l;
       draw();
       ui('on');
     }
+    const cur = () => opts[oi].eps[ep];
     async function tryLoad() {
       const my = ++seq;
+      ai = null;
+      clearInterval(P.subPoll);
       ui('loading');
-      const e = opts[oi].eps[ep];
+      const e = cur();
       const n = opts[oi].eps.length > 1 ? epNum(e.name, ep) : 1;
       try {
         if (anime) {
@@ -434,52 +450,91 @@ async function watch(params) {
           if (my !== seq) return;
           if (r2.found) { apply(r2.cues, r2.maker, r2.blog); return; }
         }
+        if (dbId) {
+          const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
+          const r3 = await api(`/api/subs/os?${new URLSearchParams({ db: dbId, ep: String(n), dur: String(dur) })}`).catch(() => null);
+          if (my !== seq) return;
+          if (r3?.found) { apply(r3.cues, 'OpenSubtitles'); return; }
+        }
         const st = await api(`/api/subs/ai-status?u=${encodeURIComponent(e.url)}`);
         if (my !== seq) return;
         if (st.state === 'done') { apply(st.cues, t.subAi); return; }
-        if (['download', 'transcribe', 'translate'].includes(st.state)) { poll(st.id, my); return; }
+        if (st.state === 'running') { poll(st.id, my); return; }
+        if (auto) { startAi(my); return; }
         ui('missing', { note: anime ? t.subMissing : '' });
       } catch {
         if (my === seq) ui('missing');
       }
     }
-    function poll(id, my) {
-      clearInterval(P.subPoll);
-      P.subPoll = setInterval(async () => {
-        if (my !== seq) { clearInterval(P.subPoll); return; }
-        const st = await api(`/api/subs/ai/${id}`).catch(() => null);
-        if (!st || my !== seq) return;
-        if (st.state === 'done') { clearInterval(P.subPoll); apply(st.cues, t.subAi); return; }
-        ui('ai', { stage: st.state, progress: st.progress });
-        if (st.state === 'error' || st.state === 'none') clearInterval(P.subPoll);
-      }, 2000);
-    }
-    async function makeAi() {
-      const my = ++seq;
-      const e = opts[oi].eps[ep];
-      ui('ai', { stage: 'download', progress: 0 });
+    async function startAi(my = ++seq) {
+      cues = [];
+      draw();
+      who = t.subAi;
+      link = '';
+      ui('ai', { progress: 0 });
       try {
-        const st = await api('/api/subs/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: e.url, lang }) });
-        if (st.state === 'done') tryLoad(); else poll(st.id, my);
-      } catch { ui('ai', { stage: 'error' }); }
+        const st = await api('/api/subs/ai', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ url: cur().url, lang, from: video.currentTime || 0, title: original && original !== m.name ? `${m.name} / ${original}` : m.name }),
+        });
+        if (my !== seq) return;
+        if (st.state === 'done') { tryLoad(); return; }
+        poll(st.id, my);
+      } catch {
+        if (my === seq) ui('aierr');
+      }
     }
+    function poll(id, my) {
+      ai = { id, since: 0, done: false };
+      cues = [];
+      draw();
+      const tick = async () => {
+        if (my !== seq || !ai) return;
+        const st = await api(`/api/subs/ai/${id}?since=${ai.since}`).catch(() => null);
+        if (!st || my !== seq || !ai) return;
+        if (st.cues?.length) { append(st.cues); ai.since += st.cues.length; }
+        if (st.state === 'done') { ai.done = true; clearInterval(P.subPoll); ui('on'); return; }
+        if (st.state === 'error') { clearInterval(P.subPoll); ui('aierr'); return; }
+        if (st.state === 'stopped' || st.state === 'none') { clearInterval(P.subPoll); startAi(my); return; }
+        ui('ai', { progress: st.progress });
+      };
+      clearInterval(P.subPoll);
+      P.subPoll = setInterval(tick, 2500);
+      tick();
+    }
+    // AI 还在做的时候往后拖进度：让服务端从新位置接着做（做过的段不重复）
+    video.addEventListener('seeked', () => {
+      if (!ai || ai.done) return;
+      clearTimeout(seekTimer);
+      seekTimer = setTimeout(() => {
+        api('/api/subs/ai', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ url: cur().url, lang, from: video.currentTime || 0, title: m.name }),
+        }).catch(() => {});
+      }, 800);
+    });
     bar.addEventListener('click', (ev) => {
       const act = ev.target.closest('[data-act]')?.dataset.act;
       if (!act) return;
       if (act === 'load') { auto = true; tryLoad(); }
-      if (act === 'ai') makeAi();
-      if (act === 'off') { auto = false; seq++; cues = null; draw(); ui('idle'); }
-      if (act === 'minus' || act === 'plus') { offset += act === 'plus' ? 500 : -500; store.set(offKey, offset); draw(); ui('on'); }
-      if (act === 'pos') { pos = pos === 'up' ? 'down' : 'up'; store.set('ys.subpos', pos); draw(); ui('on'); }
+      if (act === 'ai') startAi();
+      if (act === 'off') { auto = false; seq++; ai = null; clearInterval(P.subPoll); cues = []; draw(); track.mode = 'disabled'; ui('idle'); }
+      if (act === 'minus' || act === 'plus') { offset += act === 'plus' ? 500 : -500; store.set(offKey, offset); draw(); if (!ai || ai.done) ui('on'); }
+      if (act === 'pos') { pos = pos === 'up' ? 'down' : 'up'; store.set('ys.subpos', pos); draw(); if (!ai || ai.done) ui('on'); }
     });
     return {
       episode() {
         clearInterval(P.subPoll);
         seq++;
-        cues = null;
+        ai = null;
+        cues = [];
         if (track) draw();
         if (!need) { ui('none'); return; }
-        if (auto) tryLoad(); else ui('idle');
+        if (auto) {
+          // 等拿到时长再查（OpenSubtitles 要按时长挑版本）
+          if (Number.isFinite(video.duration) && video.duration > 0) tryLoad();
+          else video.addEventListener('loadedmetadata', () => tryLoad(), { once: true });
+        } else ui('idle');
       },
     };
   })();

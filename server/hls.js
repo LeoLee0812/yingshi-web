@@ -136,7 +136,7 @@ export async function filterAds(text, base) {
 
 // 有的 CDN 把 TS 分片伪装成图片（前面塞一段 PNG/JPG 头），找到 TS 同步字节再往后切
 const IMG_SIG = [[0x89, 0x50, 0x4e, 0x47], [0xff, 0xd8, 0xff], [0x47, 0x49, 0x46, 0x38], [0x42, 0x4d]];
-function fixTs(buf) {
+export function fixTs(buf) {
   if (buf[0] === 0x47) return buf;
   if (!IMG_SIG.some((sig) => sig.every((b, i) => buf[i] === b))) return buf;
   const lim = Math.min(buf.length - 377, 1 << 20);

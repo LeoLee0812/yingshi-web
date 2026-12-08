@@ -84,7 +84,7 @@ export function row(def) {
 
 // 条目详情：标题、韩文原名、年份、简介、评分
 export function subject(id) {
-  return cached('douban-subject', id, 7 * 24 * HOUR, async () => {
+  return cached('douban-subject-v2', id, 7 * 24 * HOUR, async () => {
     const d = await dget(`https://m.douban.com/rexxar/api/v2/subject/${encodeURIComponent(id)}`, MOBILE);
     if (!d?.title) return null;
     return {
@@ -92,7 +92,7 @@ export function subject(id) {
       year: parseInt(d.year, 10) || null, type: d.is_tv || d.type === 'tv' ? 'tv' : 'movie',
       intro: d.intro || '', rate: d.rating?.value || null, sub: d.card_subtitle || '',
       cover: pick(d.pic, 'normal', 'large'), countries: d.countries || [], genres: d.genres || [],
-      episodes: d.episodes_count || 0,
+      episodes: d.episodes_count || 0, aka: d.aka || [],
     };
   });
 }
