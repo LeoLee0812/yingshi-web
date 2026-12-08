@@ -7,7 +7,7 @@ let films = [];
 try { films = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/kofa.json'), 'utf8')); } catch {}
 
 const thumb = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
-const view = (f) => ({ yt: f.id, title: f.ko || f.en, en: f.en, year: f.year, min: f.min, uhd: f.uhd, cover: thumb(f.id) });
+const view = (f) => ({ yt: f.id, title: f.ko || f.en, en: f.en, year: f.year, min: f.min, uhd: f.uhd, koSub: !!f.koSub, cover: thumb(f.id) });
 
 export const kofaRow = (n = 40) => films.filter((f) => !f.adult).slice(0, n).map(view);
 export const kofaGet = (id) => { const f = films.find((x) => x.id === id); return f ? view(f) : null; };

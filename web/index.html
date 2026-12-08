@@ -1,1 +1,30 @@
-<!doctype html><title>影视</title>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>影视</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/lxgw/lxgwwenkaiscreen.css">
+  <link rel="stylesheet" href="/vendor/gowun/korean-400.css">
+  <link rel="stylesheet" href="/vendor/gowun/korean-700.css">
+  <link rel="stylesheet" href="/vendor/gowun/latin-400.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#/" id="brand">影视</a>
+    <form class="search" id="search" role="search">
+      <input id="q" type="search" autocomplete="off" enterkeyhint="search">
+    </form>
+    <nav class="lang" aria-label="language">
+      <a href="/#/" data-lang="zh">中</a>
+      <a href="/ko#/" data-lang="ko">한</a>
+    </nav>
+  </header>
+  <main id="view"></main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/vendor/hls.min.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

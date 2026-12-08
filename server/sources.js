@@ -55,7 +55,7 @@ export function parseVod(src, v) {
     type: v.type_name || '', pic: v.vod_pic || '', remarks: v.vod_remarks || '',
     actor: v.vod_actor || '', director: v.vod_director || '',
     content: String(v.vod_content || '').replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ').trim(),
-    score: parseFloat(v.vod_douban_score || v.vod_score) || null,
+    score: parseFloat(v.vod_douban_score) || null, // 站点自带的 vod_score 不靠谱，只认豆瓣分
     doubanId: did && did !== '0' ? did : '',
     lines,
   };

@@ -121,11 +121,19 @@ function blogFiles(url) {
     for (const m of html.matchAll(/href="(https?:\/\/[^"]+?\.(?:smi|ass|ssa|srt|zip))(\?[^"]*)?"/gi)) {
       add(m[1] + (m[2] || ''), decodeURIComponent(m[1].split('/').pop()));
     }
-    // Google Drive：<a href=".../file/d/ID/...">文件名.smi</a>
-    for (const m of html.matchAll(/href="(https?:\/\/drive\.google\.com\/[^"]+)"[^>]*>([^<]{1,200})</g)) {
+    // Google Drive：链接文字可能是「xxx 3화」「xxx 1-5 SubsPlease」（打包好几集的压缩包）
+    for (const m of html.matchAll(/href="(https?:\/\/drive\.google\.com\/[^"]+)"[^>]*>([\s\S]{1,400}?)<\/a>/g)) {
       const id = m[1].match(/\/d\/([\w-]{20,})/)?.[1] || m[1].match(/[?&]id=([\w-]{20,})/)?.[1];
-      const name = m[2].trim();
-      if (id && SUB_EXT.test(name)) add(`https://drive.google.com/uc?export=download&id=${id}`, name);
+      if (!id) continue;
+      const name = m[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      const range = name.match(/(\d{1,3})\s*[-~～]\s*(\d{1,3})(?!\d)/);
+      const u = `https://drive.google.com/uc?export=download&id=${id}`;
+      if (!files.has(u)) {
+        files.set(u, {
+          url: u, name, referer: page, drive: true,
+          ep: range ? null : epOf(name), range: range ? [Number(range[1]), Number(range[2])] : null,
+        });
+      }
     }
     return [...files.values()];
   });
@@ -140,7 +148,7 @@ function decodeText(buf) {
 }
 
 async function fetchSubFile(f, ep) {
-  const r = await smartFetch(f.url, { prefer: 'direct', timeout: 20000, headers: { referer: f.referer } });
+  const r = await smartFetch(f.url, { prefer: f.drive ? 'proxy' : 'direct', timeout: 30000, headers: f.drive ? {} : { referer: f.referer } });
   let buf = Buffer.from(await r.arrayBuffer());
   let name = f.name;
   if (buf[0] === 0x50 && buf[1] === 0x4b) {
@@ -231,8 +239,11 @@ export async function fansub({ title, original, ep }) {
   if (!caps.length) return { found: false, reason: 'no-fansub', anime };
   caps.sort((a, b) => Number(b.episode) - Number(a.episode));
   for (const c of caps) {
+    if (!c.website) continue;
     const files = await blogFiles(c.website).catch(() => []);
-    const f = files.find((x) => x.ep === ep) || (files.length === 1 && Number(c.episode) === ep ? files[0] : null);
+    const f = files.find((x) => x.ep === ep)
+      || files.find((x) => x.range && ep >= x.range[0] && ep <= x.range[1])
+      || (files.length === 1 && Number(c.episode) === ep ? files[0] : null);
     if (!f) continue;
     const cues = await cached('fansub-file', `${f.url.split('?')[0]}|${ep}`, 30 * 24 * HOUR, () => fetchSubFile(f, ep)).catch(() => null);
     if (cues?.length) return { found: true, anime, maker: c.name, blog: c.website, file: f.name, cues };

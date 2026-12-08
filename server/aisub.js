@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { smartFetch } from './net.js';
 import { CACHE_DIR, diskPath, sha1 } from './cache.js';
-import { playlist } from './hls.js';
+import { duration } from './hls.js';
 
 const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), '.cache/whisper-cpp/ggml-large-v3-turbo-q5_0.bin');
 const WHISPER = process.env.WHISPER_BIN || '/opt/homebrew/bin/whisper-cli';
@@ -51,7 +51,7 @@ async function run(job, id, url, lang, port) {
   const wav = path.join(dir, 'audio.wav');
 
   // 1. 抽音轨（ffmpeg 走本地 /m3u8，这样也是去过广告的）
-  const { total } = await playlist(url).catch(() => ({ total: 0 }));
+  const total = await duration(url).catch(() => 0);
   const local = `http://127.0.0.1:${port}/m3u8?u=${encodeURIComponent(url)}`;
   await sh(FFMPEG, ['-y', '-nostdin', '-loglevel', 'error', '-progress', 'pipe:1', '-extension_picky', '0',
     '-i', local, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], (l) => {

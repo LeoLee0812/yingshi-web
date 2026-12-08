@@ -7,7 +7,7 @@ import { smartFetch, safeUrl, proxyStatus } from './net.js';
 import * as vod from './sources.js';
 import * as douban from './douban.js';
 import { playlist, segment } from './hls.js';
-import { fansub, airing } from './subs.js';
+import { fansub, airing, findAnime } from './subs.js';
 import { startAiSub, aiStatus } from './aisub.js';
 import { kofaRow, kofaGet, kofaSearch } from './kofa.js';
 import { feimaoConfig } from './feimao.js';
@@ -147,6 +147,17 @@ async function route(req, res) {
     return json(res, 200, { ...r, info });
   }
   if (p.startsWith('/api/douban/')) return json(res, 200, (await douban.subject(decodeURIComponent(p.slice(12)))) || {});
+  if (p === '/api/kotitle') {
+    // 韩国版卡片标题：韩剧用豆瓣里的韩文原名；日本动画去 Anissia 查韩文译名
+    const s = await douban.subject(q('db')).catch(() => null);
+    if (!s) return json(res, 200, { ko: '' });
+    if (hasHangul(s.original)) return json(res, 200, { ko: s.original });
+    if (hasKana(s.original) || s.genres?.includes('动画')) {
+      const a = await findAnime({ title: s.title, original: s.original }).catch(() => null);
+      if (a?.ko) return json(res, 200, { ko: a.ko });
+    }
+    return json(res, 200, { ko: '' });
+  }
   if (p.startsWith('/api/kofa/')) return json(res, 200, kofaGet(decodeURIComponent(p.slice(10))) || {});
   if (p === '/api/kofa') return json(res, 200, { items: kofaRow(400) });
   if (p === '/api/subs/fansub') {

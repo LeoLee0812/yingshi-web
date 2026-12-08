@@ -74,7 +74,23 @@ for e in entries:
     else:
         films[key] = item
 
-out = sorted(films.values(), key=lambda f: (not f['classic'], f['adult'], -f['views']))
+# 合并 scripts/kofa_meta.py 查到的元数据：年龄限制片嵌入播放不了，直接不要；记下有没有官方韩语字幕
+meta_path = root / 'data' / 'kofa_meta.json'
+if meta_path.exists():
+    meta = json.loads(meta_path.read_text())
+    keep = {}
+    for k, f in films.items():
+        m = meta.get(f['id'])
+        if m is None:
+            keep[k] = f  # 还没查过的先留着
+            continue
+        if not m.get('ok') or m.get('age') == 18 or m.get('embed') is False:
+            continue
+        f['koSub'] = 'ko' in (m.get('subs') or [])
+        keep[k] = f
+    films = keep
+
+out = sorted(films.values(), key=lambda f: (not f['classic'], f['adult'], not f.get('koSub'), -f['views']))
 (root / 'data' / 'kofa.json').write_text(json.dumps(out, ensure_ascii=False, indent=0))
 print('films', len(out), 'classics', sum(f['classic'] for f in out))
 print([(f['ko'] or f['en'], f['year']) for f in out[:24]])

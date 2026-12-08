@@ -1,0 +1,551 @@
+// 前端：hash 路由的单页应用（首页 / 搜索 / 播放 / 韩国经典片）
+import { T } from './i18n.js';
+
+const LANG = location.pathname.startsWith('/ko') ? 'ko' : 'zh';
+// 路由切换时自己回到顶部，不要浏览器恢复旧的滚动位置
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+const t = T[LANG];
+const $ = (s, el = document) => el.querySelector(s);
+const view = $('#view');
+
+document.documentElement.lang = LANG === 'ko' ? 'ko' : 'zh-CN';
+document.documentElement.classList.toggle('ko', LANG === 'ko');
+document.title = t.brand;
+$('#brand').textContent = t.brand;
+$('#q').placeholder = t.search;
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const img = (u) => (u ? `/img?u=${encodeURIComponent(u)}` : '');
+const hasHangul = (s) => /[가-힣]/.test(s || '');
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+  return r.json();
+}
+
+let toastTimer;
+function toast(msg, ms = 2800) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// localStorage 在无痕模式等情况下可能不可用，全部兜住
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+// 观看记录
+const hist = {
+  all: () => store.get('ys.history', []),
+  get: (key) => hist.all().find((h) => h.key === key),
+  put(item) {
+    const list = hist.all().filter((h) => h.key !== item.key);
+    list.unshift({ ...item, at: Date.now() });
+    store.set('ys.history', list.slice(0, 60));
+  },
+};
+
+const watchHref = (p) => {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== null && v !== '') sp.set(k, v);
+  return `#/watch?${sp}`;
+};
+const withParam = (href, k, v) => {
+  const [path, qs] = href.split('?');
+  const sp = new URLSearchParams(qs || '');
+  sp.set(k, v);
+  return `${path}?${sp}`;
+};
+
+// 集名：「第01集」→ 第1集 / 1화；其它（HD中字、正片）原样
+function epNum(name, i) {
+  const m = String(name).match(/^\s*第?\s*0*(\d{1,4})\s*[集话話期]?\s*$/) || String(name).match(/第\s*0*(\d{1,4})\s*[集话話]/);
+  return m ? Number(m[1]) : i + 1;
+}
+function epLabel(name, i) {
+  const m = String(name).match(/^\s*第?\s*0*(\d{1,4})\s*[集话話]?\s*$/);
+  return m ? t.ep(Number(m[1])) : name;
+}
+
+// 韩国版：采集站给的中文地区、类型、更新状态翻成韩语
+const KO_WORDS = [
+  [/中国大陆|大陆|内地|国产/g, '중국'], [/香港/g, '홍콩'], [/台湾/g, '대만'], [/韩国/g, '한국'], [/日本/g, '일본'],
+  [/美国/g, '미국'], [/英国/g, '영국'], [/泰国/g, '태국'], [/欧美/g, '서양'], [/日韩/g, '한일'], [/港台/g, '홍콩·대만'],
+  [/动漫|动画/g, '애니'], [/综艺/g, '예능'], [/剧$/g, ' 드라마'], [/电影|片$/g, ' 영화'],
+  [/更新至第?\s*(\d+(?:\.\d+)?)\s*[集话期]/g, '$1화까지'], [/全\s*(\d+)\s*[集话]/g, '전 $1화'], [/第\s*0*(\d+)\s*[集话]/g, '$1화'],
+  [/已?完结|全集/g, '완결'], [/HD中字|中字|正片|HD|蓝光|高清/g, 'HD'],
+];
+function koMeta(s) {
+  let out = s;
+  for (const [re, to] of KO_WORDS) out = out.replace(re, to);
+  return /[一-鿿]/.test(out) ? s : out.trim(); // 还剩中文就说明不认识，原样显示
+}
+
+// ---------- 卡片 ----------
+function card({ href, cover, title, rate, tag, prog, wide, db }) {
+  return `<a class="card${wide ? ' wide' : ''}" href="${esc(href)}"${db ? ` data-db="${esc(db)}"` : ''}>
+    <div class="pic"><span class="noimg">${esc(title)}</span>${cover ? `<img loading="lazy" decoding="async" src="${esc(img(cover))}" alt="" onerror="this.remove()">` : ''}${rate ? `<span class="rate">${esc(Number(rate).toFixed(1))}</span>` : ''}${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${prog ? `<span class="prog"><i style="width:${Math.round(Math.min(1, prog) * 100)}%"></i></span>` : ''}</div>
+    <div class="t">${esc(title)}</div></a>`;
+}
+const doubanCard = (it, anime) => card({
+  href: watchHref({ t: it.title, y: it.year, db: it.db, a: anime ? 1 : '' }),
+  cover: it.cover, title: it.title, rate: it.rate, db: it.db,
+});
+const anissiaCard = (a) => card({ href: watchHref({ t: a.cn, o: a.ja, ko: a.ko, a: 1 }), cover: a.cover, title: LANG === 'ko' ? a.ko : a.cn });
+const kofaCard = (f) => card({
+  href: `#/classic?yt=${f.yt}`, cover: f.cover, title: f.year ? `${f.title} (${f.year})` : f.title, wide: true,
+  tag: f.koSub ? t.koSubTag : '',
+});
+const historyCard = (h) => card({
+  href: h.href, cover: h.pic, title: (LANG === 'ko' && h.ko) || h.title,
+  tag: h.kind === 'kofa' ? '' : h.epNo ? t.ep(h.epNo) : '', prog: h.d ? h.t / h.d : 0, wide: h.kind === 'kofa',
+});
+const rowHtml = (key, title, cards) => `<section class="row" data-row="${esc(key)}"><h2>${esc(title)}</h2><div class="strip">${cards.join('')}</div></section>`;
+const skCards = (n) => Array.from({ length: n }, () => '<div class="card"><div class="pic sk"></div></div>').join('');
+const skRows = (n) => Array.from({ length: n }, () => `<section class="row"><div class="sk sk-line"></div><div class="strip">${skCards(9)}</div></section>`).join('');
+
+// 韩国版：卡片进入视口后再去拿韩文片名（豆瓣原名 / Anissia 译名），结果记在本地
+const koQueue = [];
+let koActive = 0;
+function applyKo(el, ko) {
+  const tt = $('.t', el);
+  if (tt) tt.textContent = ko;
+  el.setAttribute('href', withParam(el.getAttribute('href'), 'ko', ko));
+}
+function pumpKo() {
+  while (koActive < 2 && koQueue.length) {
+    const el = koQueue.shift();
+    const db = el.dataset.db;
+    koActive++;
+    api(`/api/kotitle?db=${encodeURIComponent(db)}`)
+      .then((d) => { store.set(`ys.kt.${db}`, d.ko || ''); if (d.ko) applyKo(el, d.ko); })
+      .catch(() => {})
+      .finally(() => { koActive--; pumpKo(); });
+  }
+}
+const io = 'IntersectionObserver' in window
+  ? new IntersectionObserver((ents) => {
+    for (const en of ents) if (en.isIntersecting) { io.unobserve(en.target); koQueue.push(en.target); pumpKo(); }
+  }, { rootMargin: '200px' })
+  : null;
+function observeKo(root) {
+  if (LANG !== 'ko') return;
+  root.querySelectorAll('a.card[data-db]').forEach((el) => {
+    const c = store.get(`ys.kt.${el.dataset.db}`, null);
+    if (c !== null) { if (c) applyKo(el, c); return; }
+    if (io) io.observe(el); else { koQueue.push(el); pumpKo(); }
+  });
+}
+
+// ---------- 首页 ----------
+async function home() {
+  view.innerHTML = skRows(4);
+  let data;
+  try { data = await api(`/api/home?lang=${LANG}`); } catch { view.innerHTML = `<div class="empty">${esc(t.loadFail)}</div>`; return; }
+  const parts = [];
+  const h = hist.all().slice(0, 20);
+  if (h.length) parts.push(rowHtml('history', t.rows.history, h.map(historyCard)));
+  for (const r of data.rows) {
+    const title = t.rows[r.key] || r.key;
+    if (r.kind === 'kofa') parts.push(rowHtml(r.key, title, r.items.map(kofaCard)));
+    else if (r.kind === 'anime') parts.push(rowHtml(r.key, title, r.pending ? [skCards(9)] : r.items.map(anissiaCard)));
+    else parts.push(rowHtml(r.key, title, r.items.map((it) => doubanCard(it, r.anime))));
+  }
+  view.innerHTML = parts.join('');
+  observeKo(view);
+  if (data.rows.some((r) => r.pending)) fillAnissia();
+}
+async function fillAnissia(tries = 0) {
+  const sec = $('[data-row="anissia"]');
+  if (!sec) return;
+  try {
+    const { items } = await api('/api/anissia');
+    if (!items.length) { sec.remove(); return; }
+    $('.strip', sec).innerHTML = items.map(anissiaCard).join('');
+  } catch {
+    if (tries < 4) setTimeout(() => fillAnissia(tries + 1), 5000);
+  }
+}
+
+// ---------- 搜索 ----------
+async function search(q) {
+  $('#q').value = q;
+  const head = `<h1 class="page-h">${esc(t.resultsFor(q))}</h1>`;
+  view.innerHTML = `${head}<div class="grid">${skCards(12)}</div>`;
+  let d;
+  try { d = await api(`/api/search?q=${encodeURIComponent(q)}&lang=${LANG}`); } catch { view.innerHTML = `${head}<div class="empty">${esc(t.loadFail)}</div>`; return; }
+  const cards = [
+    ...d.douban.map((it) => doubanCard(it)),
+    ...d.vod.map((g) => card({
+      href: watchHref({ t: g.name, y: g.year, db: g.doubanId }), cover: g.pic, title: g.name,
+      tag: g.remarks, db: LANG === 'ko' ? g.doubanId : '',
+    })),
+  ];
+  let html = head;
+  if (cards.length) html += `<div class="grid">${cards.join('')}</div>`;
+  if (d.kofa.length) html += `<section class="row"><h2>${esc(t.classics)}</h2><div class="grid wide">${d.kofa.map(kofaCard).join('')}</div></section>`;
+  if (!cards.length && !d.kofa.length) html += `<div class="empty">${esc(t.noResult)}</div>`;
+  view.innerHTML = html;
+  observeKo(view);
+}
+
+// ---------- 播放页 ----------
+let player = null;
+function destroyPlayer() {
+  if (!player) return;
+  try { player.save(); } catch {}
+  player.hls?.destroy();
+  clearTimeout(player.stallTimer);
+  clearInterval(player.subPoll);
+  player = null;
+}
+
+function guessLang(m, info, anime) {
+  const c = (info?.countries || []).join(' ');
+  if (/韩国/.test(c)) return 'ko';
+  if (/日本/.test(c)) return 'ja';
+  if (/美国|英国|加拿大|澳大利亚|爱尔兰|新西兰/.test(c)) return 'en';
+  if (/中国/.test(c)) return 'zh';
+  const s = `${m.type} ${m.area} ${m.lang}`;
+  if (/日本|日语|日韩动漫|日本动漫/.test(s) || (anime && !/国产|中国|大陆|国漫/.test(s))) return 'ja';
+  if (/韩/.test(s)) return 'ko';
+  if (/美国|英国|欧美|英语/.test(s)) return 'en';
+  if (/国产|大陆|中国|香港|台湾|华语|国语|粤语|内地|港台/.test(s)) return 'zh';
+  return 'auto';
+}
+
+async function watch(params) {
+  const shown = (LANG === 'ko' && params.get('ko')) || params.get('t') || '';
+  view.innerHTML = `<div class="watch">
+    <div class="player"><div class="msg"><div class="spin"></div></div></div>
+    <div class="w-head"><div><h1 class="w-title">${esc(shown)}</h1><div class="w-meta">${esc(t.finding)}…</div></div></div>
+  </div>`;
+  let r;
+  try {
+    r = await api(`/api/resolve?${new URLSearchParams({ t: params.get('t') || '', y: params.get('y') || '', db: params.get('db') || '' })}`);
+  } catch {
+    $('.w-meta').textContent = t.loadFail;
+    $('.player .msg').textContent = '';
+    return;
+  }
+  const info = r.info;
+  if (!r.match) {
+    $('.player').remove();
+    $('.w-meta').textContent = t.none;
+    if (r.others?.length) {
+      $('.watch').insertAdjacentHTML('beforeend', `<div class="w-more"><h2 class="page-h" style="margin-left:0">${esc(t.maybe)}</h2><div class="grid" style="padding:0">${r.others.map((g) => card({
+        href: watchHref({ t: g.name, y: g.year, db: g.doubanId }), cover: g.pic, title: g.name, tag: g.remarks,
+      })).join('')}</div></div>`);
+    }
+    return;
+  }
+  const m = r.match;
+  const anime = params.get('a') === '1' || /动漫|动画|番剧/.test(m.type) || !!info?.genres?.includes('动画');
+  const original = params.get('o') || info?.original || '';
+  let title = m.name;
+  if (LANG === 'ko') title = params.get('ko') || (hasHangul(original) ? original : '') || m.name;
+  const key = `${m.n || m.name}|${m.year || ''}`;
+  const lang = guessLang(m, info, anime);
+
+  // 线路：每个站的每条 m3u8 线路拉平
+  const opts = [];
+  m.sources.forEach((s) => s.lines.forEach((l, li) => opts.push({ label: s.siteName + (s.lines.length > 1 ? ` ${li + 1}` : ''), eps: l.eps })));
+  const h = hist.get(key);
+  let oi = h ? Math.max(0, opts.findIndex((o) => o.label === h.line)) : 0;
+  let ep = h ? Math.min(h.ep || 0, opts[oi].eps.length - 1) : 0;
+  const startAt = h?.t || 0;
+
+  const meta = [m.year, info?.rate ? `★ ${Number(info.rate).toFixed(1)}` : '', m.area || (info?.countries || [])[0], m.type, m.remarks]
+    .filter(Boolean).map((x) => `<span>${esc(LANG === 'ko' ? koMeta(String(x)) : x)}</span>`).join('');
+  const intro = info?.intro || m.content || '';
+  view.innerHTML = `<div class="watch">
+    <div class="player"><video controls playsinline preload="auto" controlslist="nodownload"></video><div class="msg"><div class="spin"></div></div></div>
+    <div class="w-head"><div><h1 class="w-title">${esc(title)}</h1><div class="w-meta">${meta}</div></div></div>
+    <div class="subbar" hidden></div>
+    <div class="chips" role="tablist" aria-label="${esc(t.lines)}"></div>
+    <div class="eps" aria-label="${esc(t.eps)}"></div>
+    ${intro ? `<p class="intro">${esc(intro)}</p>` : ''}
+  </div>`;
+  $('.intro')?.addEventListener('click', (e) => e.currentTarget.classList.toggle('open'));
+  if (LANG === 'ko' && !hasHangul(title) && params.get('db')) {
+    api(`/api/kotitle?db=${encodeURIComponent(params.get('db'))}`).then((d) => { if (d.ko) { title = d.ko; $('.w-title').textContent = d.ko; } }).catch(() => {});
+  }
+
+  const video = $('video');
+  const msg = $('.player .msg');
+  const tried = new Set();
+  let hls = null;
+  let lastSave = 0;
+  let mediaRecovered = false;
+  const P = (player = { video, save, hls: null, stallTimer: 0, subPoll: 0 });
+
+  function renderChips() {
+    $('.chips').innerHTML = opts.length > 1
+      ? opts.map((o, i) => `<button class="chip${i === oi ? ' on' : ''}" data-i="${i}" role="tab" aria-selected="${i === oi}">${esc(o.label)}</button>`).join('')
+      : '';
+  }
+  function renderEps() {
+    const eps = opts[oi].eps;
+    $('.eps').innerHTML = eps.length > 1
+      ? eps.map((e, i) => `<button class="ep${i === ep ? ' on' : ''}" data-i="${i}" title="${esc(e.name)}">${esc(epLabel(e.name, i))}</button>`).join('')
+      : '';
+  }
+  $('.chips').addEventListener('click', (e) => {
+    const b = e.target.closest('.chip');
+    if (b) { tried.clear(); load(Number(b.dataset.i), Math.min(ep, opts[Number(b.dataset.i)].eps.length - 1), video.currentTime); }
+  });
+  $('.eps').addEventListener('click', (e) => {
+    const b = e.target.closest('.ep');
+    if (b) { tried.clear(); load(oi, Number(b.dataset.i), 0); }
+  });
+
+  function save(force) {
+    if (!video.duration || !Number.isFinite(video.duration)) return;
+    if (!force && Date.now() - lastSave < 5000) return;
+    lastSave = Date.now();
+    const e = opts[oi].eps[ep];
+    hist.put({
+      key, kind: 'vod', title: m.name, ko: LANG === 'ko' ? title : params.get('ko') || '', year: m.year,
+      pic: info?.cover || m.pic, href: watchHref({ t: m.name, y: m.year, db: params.get('db') || m.doubanId, o: original, ko: params.get('ko'), a: anime ? 1 : '' }),
+      line: opts[oi].label, ep, epNo: opts[oi].eps.length > 1 ? epNum(e.name, ep) : 0, t: video.currentTime, d: video.duration,
+    });
+  }
+
+  function load(i, e, at = 0) {
+    oi = i;
+    ep = e;
+    mediaRecovered = false;
+    renderChips();
+    renderEps();
+    msg.innerHTML = '<div class="spin"></div>';
+    const url = opts[oi].eps[ep].url;
+    const src = `/m3u8?u=${encodeURIComponent(url)}`;
+    hls?.destroy();
+    hls = null;
+    clearTimeout(P.stallTimer);
+    // 25 秒还没开始播就当这条线路不行
+    P.stallTimer = setTimeout(() => { if (video.readyState < 3) fallback(); }, 25000);
+    if (window.Hls?.isSupported()) {
+      hls = new window.Hls({ maxBufferLength: 45, backBufferLength: 90, fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 });
+      P.hls = hls;
+      hls.on(window.Hls.Events.ERROR, (_, d) => {
+        if (!d.fatal) return;
+        if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && !mediaRecovered) { mediaRecovered = true; hls.recoverMediaError(); return; }
+        fallback();
+      });
+      hls.loadSource(src);
+      hls.attachMedia(video);
+    } else {
+      video.src = src;
+    }
+    video.addEventListener('loadedmetadata', () => {
+      if (at > 5 && at < video.duration - 15) video.currentTime = at;
+      video.play().catch(() => {});
+    }, { once: true });
+    subs.episode();
+  }
+
+  function fallback() {
+    clearTimeout(P.stallTimer);
+    tried.add(oi);
+    const next = opts.findIndex((_, i) => !tried.has(i));
+    if (next < 0) { msg.textContent = t.allFailed; return; }
+    toast(t.switched(opts[next].label));
+    load(next, Math.min(ep, opts[next].eps.length - 1), video.currentTime || startAt);
+  }
+
+  video.addEventListener('playing', () => { msg.innerHTML = ''; clearTimeout(P.stallTimer); });
+  video.addEventListener('waiting', () => { msg.innerHTML = '<div class="spin"></div>'; });
+  video.addEventListener('timeupdate', () => save());
+  video.addEventListener('pause', () => save(true));
+  video.addEventListener('ended', () => {
+    save(true);
+    if (ep < opts[oi].eps.length - 1) load(oi, ep + 1, 0);
+  });
+
+  // ---------- 韩语字幕 ----------
+  const subs = (() => {
+    const bar = $('.subbar');
+    const need = lang !== 'ko';
+    const offKey = `ys.off.${key}`;
+    let offset = store.get(offKey, 0);
+    let pos = store.get('ys.subpos', 'up');
+    let cues = null;
+    let who = '';
+    let link = '';
+    let track = null;
+    let auto = LANG === 'ko';
+    let seq = 0;
+
+    function draw() {
+      if (!track) track = video.addTextTrack('subtitles', '한국어', 'ko');
+      track.mode = 'showing';
+      for (const c of [...(track.cues || [])]) track.removeCue(c);
+      if (!cues) { track.mode = 'disabled'; return; }
+      for (const c of cues) {
+        const s = (c.start + offset) / 1000;
+        const e2 = (c.end + offset) / 1000;
+        if (e2 <= 0) continue;
+        const cue = new VTTCue(Math.max(0, s), e2, c.text);
+        cue.line = pos === 'up' ? -3 : -1;
+        track.addCue(cue);
+      }
+    }
+    function ui(state, extra = {}) {
+      bar.hidden = !need;
+      if (!need) return;
+      const fmt = (ms) => `${ms > 0 ? '+' : ''}${(ms / 1000).toFixed(1)}s`;
+      if (state === 'on') {
+        bar.innerHTML = `<button class="chip on" data-act="off">${esc(t.subFrom(who))}</button>
+          ${link ? `<a class="chip" href="${esc(link)}" target="_blank" rel="noopener">↗</a>` : ''}
+          <button class="chip" data-act="minus">−0.5s</button><span class="state">${fmt(offset)}</span><button class="chip" data-act="plus">+0.5s</button>
+          <button class="chip" data-act="pos">${esc(t.pos)} ${pos === 'up' ? '↑' : '↓'}</button>`;
+      } else if (state === 'idle') {
+        bar.innerHTML = `<button class="chip" data-act="load">${esc(t.koSub)}</button>`;
+      } else if (state === 'loading') {
+        bar.innerHTML = `<button class="chip" disabled>${esc(t.koSub)}…</button>`;
+      } else if (state === 'missing') {
+        bar.innerHTML = `${extra.note ? `<span class="state">${esc(extra.note)}</span>` : ''}<button class="chip" data-act="ai">${esc(t.makeAi)}</button>`;
+      } else if (state === 'ai') {
+        const p = Math.round((extra.progress || 0) * 100);
+        bar.innerHTML = `<span class="state">${esc(t.subAi)} · ${esc(t.stage[extra.stage] || extra.stage)}${extra.stage !== 'error' ? ` ${p}%` : ''}</span>${extra.stage !== 'error' ? `<span class="bar-fill"><i style="width:${p}%"></i></span>` : `<button class="chip" data-act="ai">${esc(t.makeAi)}</button>`}`;
+      }
+    }
+    function apply(c, w, l = '') {
+      cues = c;
+      who = w;
+      link = l;
+      draw();
+      ui('on');
+    }
+    async function tryLoad() {
+      const my = ++seq;
+      ui('loading');
+      const e = opts[oi].eps[ep];
+      const n = opts[oi].eps.length > 1 ? epNum(e.name, ep) : 1;
+      try {
+        if (anime) {
+          const r2 = await api(`/api/subs/fansub?${new URLSearchParams({ t: m.name, o: original, ep: String(n) })}`);
+          if (my !== seq) return;
+          if (r2.found) { apply(r2.cues, r2.maker, r2.blog); return; }
+        }
+        const st = await api(`/api/subs/ai-status?u=${encodeURIComponent(e.url)}`);
+        if (my !== seq) return;
+        if (st.state === 'done') { apply(st.cues, t.subAi); return; }
+        if (['download', 'transcribe', 'translate'].includes(st.state)) { poll(st.id, my); return; }
+        ui('missing', { note: anime ? t.subMissing : '' });
+      } catch {
+        if (my === seq) ui('missing');
+      }
+    }
+    function poll(id, my) {
+      clearInterval(P.subPoll);
+      P.subPoll = setInterval(async () => {
+        if (my !== seq) { clearInterval(P.subPoll); return; }
+        const st = await api(`/api/subs/ai/${id}`).catch(() => null);
+        if (!st || my !== seq) return;
+        if (st.state === 'done') { clearInterval(P.subPoll); apply(st.cues, t.subAi); return; }
+        ui('ai', { stage: st.state, progress: st.progress });
+        if (st.state === 'error' || st.state === 'none') clearInterval(P.subPoll);
+      }, 2000);
+    }
+    async function makeAi() {
+      const my = ++seq;
+      const e = opts[oi].eps[ep];
+      ui('ai', { stage: 'download', progress: 0 });
+      try {
+        const st = await api('/api/subs/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: e.url, lang }) });
+        if (st.state === 'done') tryLoad(); else poll(st.id, my);
+      } catch { ui('ai', { stage: 'error' }); }
+    }
+    bar.addEventListener('click', (ev) => {
+      const act = ev.target.closest('[data-act]')?.dataset.act;
+      if (!act) return;
+      if (act === 'load') { auto = true; tryLoad(); }
+      if (act === 'ai') makeAi();
+      if (act === 'off') { auto = false; seq++; cues = null; draw(); ui('idle'); }
+      if (act === 'minus' || act === 'plus') { offset += act === 'plus' ? 500 : -500; store.set(offKey, offset); draw(); ui('on'); }
+      if (act === 'pos') { pos = pos === 'up' ? 'down' : 'up'; store.set('ys.subpos', pos); draw(); ui('on'); }
+    });
+    return {
+      episode() {
+        clearInterval(P.subPoll);
+        seq++;
+        cues = null;
+        if (track) draw();
+        if (!need) { ui('none'); return; }
+        if (auto) tryLoad(); else ui('idle');
+      },
+    };
+  })();
+
+  load(oi, ep, startAt);
+}
+
+// ---------- 韩国经典电影（YouTube 官方频道） ----------
+async function classic(params) {
+  const yt = params.get('yt') || '';
+  const pref = LANG === 'ko' ? 'cc_lang_pref=ko&hl=ko' : 'cc_lang_pref=zh-Hans&hl=zh-CN';
+  view.innerHTML = `<div class="watch">
+    <div class="player"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt)}?autoplay=1&rel=0&modestbranding=1&cc_load_policy=1&${pref}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen title="player"></iframe></div>
+    <div class="w-head"><div><h1 class="w-title"></h1><div class="w-meta"></div></div></div>
+    <div class="w-more"></div>
+  </div>`;
+  const f = await api(`/api/kofa/${encodeURIComponent(yt)}`).catch(() => null);
+  if (f?.yt) {
+    $('.w-title').textContent = f.title;
+    $('.w-meta').innerHTML = [f.year, f.min ? t.min(f.min) : '', f.uhd ? '4K' : '', f.en].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
+    hist.put({ key: `kofa:${yt}`, kind: 'kofa', title: f.title, pic: f.cover, href: location.hash, t: 0, d: 0 });
+  }
+  const all = await api('/api/kofa').catch(() => ({ items: [] }));
+  const more = all.items.filter((x) => x.yt !== yt).slice(0, 40);
+  if (more.length) $('.w-more').innerHTML = rowHtml('kofa', t.classics, more.map(kofaCard));
+}
+
+// ---------- 路由 ----------
+function syncLangLinks() {
+  document.querySelectorAll('.lang a').forEach((a) => {
+    a.classList.toggle('on', a.dataset.lang === LANG);
+    a.setAttribute('href', `${a.dataset.lang === 'ko' ? '/ko' : '/'}${location.hash || '#/'}`);
+  });
+}
+
+function route() {
+  destroyPlayer();
+  syncLangLinks();
+  const h = location.hash.slice(1) || '/';
+  const [path, qs] = h.split('?');
+  const params = new URLSearchParams(qs || '');
+  window.scrollTo(0, 0);
+  if (path === '/search') return search(params.get('q') || '');
+  if (path === '/watch') return watch(params);
+  if (path === '/classic') return classic(params);
+  $('#q').value = '';
+  return home();
+}
+
+window.addEventListener('hashchange', route);
+window.addEventListener('pagehide', () => player?.save(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) player?.save(true); });
+$('#search').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const q = $('#q').value.trim();
+  if (q) location.hash = `#/search?q=${encodeURIComponent(q)}`;
+});
+// 播放页快捷键：空格暂停、左右快退快进、f 全屏（焦点在视频上时交给浏览器自己处理）
+document.addEventListener('keydown', (e) => {
+  const v = player?.video;
+  if (!v || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement === v) return;
+  if (e.key === ' ') { e.preventDefault(); if (v.paused) v.play(); else v.pause(); }
+  else if (e.key === 'ArrowRight') v.currentTime += 10;
+  else if (e.key === 'ArrowLeft') v.currentTime -= 10;
+  else if (e.key === 'f') v.requestFullscreen?.();
+});
+route();

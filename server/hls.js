@@ -14,6 +14,16 @@ export async function playlist(url, { ad = true } = {}) {
   return { text: rewriteMedia(r.text, finalUrl), removed: r.removed, total: r.total };
 }
 
+// 总时长（秒）：主列表就跟进第一个子列表，把 EXTINF 加起来
+export async function duration(url, depth = 0) {
+  const { text, url: finalUrl } = await getText(url, { prefer: 'direct', timeout: 12000 });
+  if (text.includes('#EXT-X-STREAM-INF') && depth < 2) {
+    const sub = text.split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#'));
+    return sub ? duration(abs(sub, finalUrl), depth + 1) : 0;
+  }
+  return [...text.matchAll(/#EXTINF:([\d.]+)/g)].reduce((a, m) => a + Number(m[1]), 0);
+}
+
 function rewriteMaster(text, base) {
   return text.split(/\r?\n/).map((l) => {
     if (!l.trim()) return l;
