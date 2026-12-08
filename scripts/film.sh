@@ -1,16 +1,16 @@
 #!/bin/bash
-# /film：确保本地影视站在跑（launchd 托管），然后用默认浏览器打开
-# 用法：film.sh              打开中文版首页
+# 确保本地影视站在跑（launchd 托管），然后用默认浏览器打开
+# 用法：film.sh              打开首页
 #       film.sh 韩|ko|한     打开韩国版
 #       film.sh <片名>        直接搜索（片名里有韩文就在韩国版里搜）
-#       film.sh stop         停掉服务（下次 /film 会再拉起来）
+#       film.sh stop         停掉服务（下次运行会再拉起来）
 set -uo pipefail
 
-PORT=5299
+PORT="${PORT:-5299}"
 LABEL=site.leolee.film
 DOMAIN="gui/$(id -u)"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-DIR="$HOME/personal/yingshi-web"
+DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="http://127.0.0.1:$PORT"
 
 up() { curl -s -m 2 -o /dev/null --noproxy '*' "$BASE/api/status"; }
@@ -21,7 +21,9 @@ if [[ "${1:-}" == "stop" ]]; then
 fi
 
 if ! up; then
-  if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
+  if [[ ! -f "$PLIST" ]]; then
+    bash "$DIR/scripts/install-launchd.sh" || exit 1
+  elif launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
     launchctl kickstart -k "$DOMAIN/$LABEL"
   else
     launchctl bootstrap "$DOMAIN" "$PLIST"

@@ -1,5 +1,5 @@
 // 网络层：按域名自动选「直连」还是「走本机代理」
-// - 采集站接口域名在国内经常被墙 → 优先走代理（Clash 按规则分流）
+// - 采集站接口域名直连经常超时 → 优先走本机 HTTP 代理（按规则分流的代理客户端）
 // - 视频 CDN 只认国内 IP，走境外节点会 403 → 优先直连
 // 每个域名记住上一次成功的方式，下次直接用；失败了自动换另一种
 import { Agent, ProxyAgent, fetch } from 'undici';
@@ -13,7 +13,7 @@ const proxy = PROXY && PROXY !== 'off'
   ? new ProxyAgent({ uri: PROXY, connect: { timeout: 6000 }, headersTimeout: 15000, bodyTimeout: 30000 })
   : null;
 
-// 定时探测代理端口是否开着（Clash 没开时全部走直连）
+// 定时探测代理端口是否开着（代理没开时全部走直连）
 let proxyUp = false;
 function probeProxy() {
   if (!proxy) return;

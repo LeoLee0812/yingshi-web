@@ -4,7 +4,10 @@ import path from 'node:path';
 import { getJson } from './net.js';
 import { memo, ROOT } from './cache.js';
 
-export const SOURCES = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/sources.json'), 'utf8'));
+// 采集站列表放在 config/sources.json（不进 git），格式见 config/sources.example.json
+const SOURCES_FILE = ['config/sources.json', 'config/sources.example.json'].map((f) => path.join(ROOT, f)).find((f) => fs.existsSync(f));
+export const SOURCES = JSON.parse(fs.readFileSync(SOURCES_FILE, 'utf8'));
+if (SOURCES_FILE.endsWith('example.json')) console.warn('没找到 config/sources.json，正在用示例列表；照 config/sources.example.json 的格式填上自己的苹果CMS采集接口');
 
 // 成人类目整类屏蔽；短剧类目在排序里往后放
 const ADULT = /伦理|三级|写真|擦边|里番|两性|福利|情色|理论片|成人|无码|有码|激情|性感|热舞/;
