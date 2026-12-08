@@ -7,7 +7,7 @@
 set -uo pipefail
 
 PORT="${PORT:-5299}"
-LABEL=site.leolee.film
+LABEL="${LABEL:-site.leolee.film}"
 DOMAIN="gui/$(id -u)"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 DIR="$(cd "$(dirname "$0")/.." && pwd)"

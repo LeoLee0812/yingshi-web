@@ -2,10 +2,10 @@
 # 把本地影视站装成 macOS 登录自启的后台服务（launchd 托管，崩了自动拉起，只监听 127.0.0.1）
 # 用法：bash scripts/install-launchd.sh            安装并启动
 #       bash scripts/install-launchd.sh uninstall  卸载
-# 可选环境变量：PORT（默认 5299）、YS_PROXY（代理地址，默认 http://127.0.0.1:7897；填 off 不走代理）
+# 可选环境变量：LABEL（服务名，默认 site.leolee.film）、PORT（默认 5299）、YS_PROXY（代理地址，默认 http://127.0.0.1:7897；填 off 不走代理）
 set -euo pipefail
 
-LABEL=site.leolee.film
+LABEL="${LABEL:-site.leolee.film}"
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 DOMAIN="gui/$(id -u)"
