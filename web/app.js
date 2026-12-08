@@ -416,7 +416,7 @@ async function watch(params) {
         bar.innerHTML = `<button class="chip on" data-act="off">${esc(t.subFrom(who))}</button>${link ? `<a class="chip" href="${esc(link)}" target="_blank" rel="noopener">↗</a>` : ''}${tools()}`;
       } else if (state === 'ai') {
         const p = Math.round((extra.progress || 0) * 100);
-        bar.innerHTML = `<button class="chip on" data-act="off">${esc(t.aiMaking(p))}</button><span class="bar-fill"><i style="width:${p}%"></i></span>${tools()}`;
+        bar.innerHTML = `<button class="chip on" data-act="off">${esc(t.aiMaking(p))}</button><span class="bar-fill"><i style="transform:scaleX(${(p / 100).toFixed(3)})"></i></span>${tools()}`;
       } else if (state === 'idle') {
         bar.innerHTML = `<button class="chip" data-act="load">${esc(t.koSub)}</button>`;
       } else if (state === 'loading') {

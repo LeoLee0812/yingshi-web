@@ -277,7 +277,7 @@ video::cue {
 .subbar .state { color: var(--ink-2); font-size: 14px; }
 .subbar .state a { color: var(--ink-2); }
 .subbar .bar-fill { width: 120px; height: 6px; border-radius: 99px; background: var(--paper-3); overflow: hidden; }
-.subbar .bar-fill i { display: block; height: 100%; background: var(--sky); transition: width 0.4s; }
+.subbar .bar-fill i { display: block; width: 100%; height: 100%; background: var(--sky); transform-origin: left center; transition: transform 0.4s; }
 
 .intro {
   max-width: 72ch;
