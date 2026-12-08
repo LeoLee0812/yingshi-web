@@ -1,0 +1,4 @@
+node_modules/
+.env.local
+.cache/
+data/kofa_raw.json

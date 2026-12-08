@@ -1,0 +1,191 @@
+// 本地影视站入口：静态页面 + 接口 + 视频/图片代理
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT, CACHE_DIR, diskPath, sha1 } from './cache.js';
+import { smartFetch, safeUrl, proxyStatus } from './net.js';
+import * as vod from './sources.js';
+import * as douban from './douban.js';
+import { playlist, segment } from './hls.js';
+import { fansub, airing } from './subs.js';
+import { startAiSub, aiStatus } from './aisub.js';
+import { kofaRow, kofaGet, kofaSearch } from './kofa.js';
+import { feimaoConfig } from './feimao.js';
+
+const PORT = Number(process.env.PORT || 5299);
+const HOST = process.env.HOST || '127.0.0.1';
+
+const FILES = {
+  '/': 'web/index.html', '/ko': 'web/index.html', '/index.html': 'web/index.html',
+  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/style.css': 'web/style.css', '/favicon.svg': 'web/favicon.svg',
+  '/vendor/hls.min.js': 'node_modules/hls.js/dist/hls.min.js',
+};
+const DIRS = {
+  '/vendor/lxgw/': 'node_modules/lxgw-wenkai-screen-webfont/',
+  '/vendor/gowun/': 'node_modules/@fontsource/gowun-batang/',
+};
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json',
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hasHangul = (s) => /[가-힣]/.test(s);
+const hasKana = (s) => /[぀-ヿ]/.test(s);
+
+function json(res, code, obj) {
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+function file(res, rel, immutable) {
+  const p = path.join(ROOT, rel);
+  if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, {
+    'content-type': TYPES[path.extname(p)] || 'application/octet-stream',
+    'cache-control': immutable ? 'public, max-age=2592000, immutable' : 'no-cache',
+  });
+  fs.createReadStream(p).pipe(res);
+}
+
+async function body(req) {
+  let s = '';
+  for await (const c of req) { s += c; if (s.length > 1e6) break; }
+  try { return JSON.parse(s || '{}'); } catch { return {}; }
+}
+
+async function home(lang) {
+  const defs = douban.ROWS[lang] || douban.ROWS.zh;
+  const rows = await Promise.all(defs.map(async (d) => {
+    try {
+      if (d.kind === 'kofa') return { key: d.key, kind: 'kofa', items: kofaRow() };
+      if (d.kind === 'anissia') {
+        // 第一次要逐个查中文名，慢；先不等，前端过会儿再来拿
+        const items = await Promise.race([airing(), sleep(2500).then(() => undefined)]);
+        if (items === undefined) return { key: d.key, kind: 'anime', pending: true, items: [] };
+        return { key: d.key, kind: 'anime', items: (items || []).filter((a) => a.cn) };
+      }
+      return { key: d.key, kind: 'douban', anime: d.key === 'anime', items: (await douban.row(d)) || [] };
+    } catch (e) {
+      return { key: d.key, items: [], error: String(e?.message || e) };
+    }
+  }));
+  return rows.filter((r) => r.items.length || r.pending);
+}
+
+async function image(u, res) {
+  const f = diskPath('img', u, '.bin');
+  if (fs.existsSync(f)) {
+    res.writeHead(200, { 'content-type': fs.readFileSync(`${f}.type`, 'utf8') || 'image/jpeg', 'cache-control': 'public, max-age=604800' });
+    fs.createReadStream(f).pipe(res);
+    return;
+  }
+  const host = new URL(u).hostname;
+  const headers = /doubanio\.com$/.test(host) ? { referer: 'https://movie.douban.com/' } : {};
+  const r = await smartFetch(u, { prefer: 'direct', timeout: 15000, headers });
+  const type = r.headers.get('content-type') || 'image/jpeg';
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (!/^image\//.test(type) && buf[0] !== 0xff && buf[0] !== 0x89) throw new Error('不是图片');
+  fs.writeFileSync(f, buf);
+  fs.writeFileSync(`${f}.type`, type.startsWith('image/') ? type : 'image/jpeg');
+  res.writeHead(200, { 'content-type': type.startsWith('image/') ? type : 'image/jpeg', 'cache-control': 'public, max-age=604800' });
+  res.end(buf);
+}
+
+async function route(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  const q = (k) => (url.searchParams.get(k) || '').trim();
+
+  if (req.method === 'GET' && FILES[p]) return file(res, FILES[p], p.startsWith('/vendor/'));
+  for (const [pre, dir] of Object.entries(DIRS)) {
+    if (p.startsWith(pre)) return file(res, dir + p.slice(pre.length).replace(/\.\.+/g, ''), true);
+  }
+
+  if (p === '/m3u8') {
+    const u = safeUrl(q('u'));
+    if (!u) return json(res, 400, { error: 'bad url' });
+    const r = await playlist(u, { ad: q('ad') !== '0' });
+    res.writeHead(200, {
+      'content-type': 'application/vnd.apple.mpegurl', 'cache-control': 'no-store',
+      'x-ad-removed': String(r.removed || 0),
+    });
+    return res.end(r.text);
+  }
+  if (p === '/seg') {
+    const u = safeUrl(q('u'));
+    if (!u) return json(res, 400, { error: 'bad url' });
+    return segment(u, req, res);
+  }
+  if (p === '/img') {
+    const u = safeUrl(q('u'));
+    if (!u) return json(res, 400, { error: 'bad url' });
+    return image(u, res);
+  }
+
+  if (p === '/api/home') return json(res, 200, { rows: await home(q('lang') === 'ko' ? 'ko' : 'zh') });
+  if (p === '/api/anissia') return json(res, 200, { items: ((await airing()) || []).filter((a) => a.cn) });
+  if (p === '/api/search') {
+    const s = q('q');
+    if (!s) return json(res, 200, { vod: [], douban: [], kofa: [] });
+    const ko = q('lang') === 'ko';
+    if (hasHangul(s) || hasKana(s)) {
+      // 韩文/日文片名：先让豆瓣翻成中文条目
+      const [dbs, kofa] = await Promise.all([douban.searchSubjects(s).catch(() => []), kofaSearch(s)]);
+      return json(res, 200, { vod: [], douban: dbs, kofa });
+    }
+    const [list, kofa] = await Promise.all([vod.search(s), ko ? kofaSearch(s) : []]);
+    return json(res, 200, { vod: list, douban: [], kofa });
+  }
+  if (p === '/api/resolve') {
+    const db = q('db');
+    const info = db ? await douban.subject(db).catch(() => null) : null;
+    const title = q('t') || info?.title;
+    if (!title) return json(res, 400, { error: 'no title' });
+    const year = Number(q('y')) || info?.year || null;
+    const r = await vod.resolve({ title, year, db });
+    return json(res, 200, { ...r, info });
+  }
+  if (p.startsWith('/api/douban/')) return json(res, 200, (await douban.subject(decodeURIComponent(p.slice(12)))) || {});
+  if (p.startsWith('/api/kofa/')) return json(res, 200, kofaGet(decodeURIComponent(p.slice(10))) || {});
+  if (p === '/api/kofa') return json(res, 200, { items: kofaRow(400) });
+  if (p === '/api/subs/fansub') {
+    const r = await fansub({ title: q('t'), original: q('o'), ep: Number(q('ep')) || 1 });
+    return json(res, 200, r);
+  }
+  if (p === '/api/subs/ai' && req.method === 'POST') {
+    const b = await body(req);
+    const u = safeUrl(b.url || '');
+    if (!u) return json(res, 400, { error: 'bad url' });
+    return json(res, 200, startAiSub({ url: u, lang: b.lang || 'auto', port: PORT }));
+  }
+  if (p === '/api/subs/ai-status') {
+    const u = safeUrl(q('u'));
+    return json(res, 200, u ? aiStatus(sha1(`${u}|ko`)) : { state: 'none' });
+  }
+  if (p.startsWith('/api/subs/ai/')) return json(res, 200, aiStatus(p.slice(13)));
+  if (p === '/api/status') {
+    const fm = await feimaoConfig().catch(() => null);
+    return json(res, 200, { proxy: proxyStatus(), sources: vod.SOURCES.length, feimao: { online: !!fm?.online, rules: fm?.rules?.length || 0 } });
+  }
+  res.writeHead(404);
+  res.end();
+}
+
+// 图片缓存超过 30 天的清掉
+try {
+  const dir = path.join(CACHE_DIR, 'img');
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    const fp = path.join(dir, f);
+    if (Date.now() - fs.statSync(fp).mtimeMs > 30 * 86400e3) fs.rmSync(fp, { force: true });
+  }
+} catch {}
+
+http.createServer((req, res) => {
+  route(req, res).catch((e) => {
+    if (!res.headersSent) json(res, 502, { error: String(e?.message || e) });
+    else res.destroy();
+  });
+}).listen(PORT, HOST, () => {
+  console.log(`影视已启动：http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}   韩国版：/ko`);
+});
