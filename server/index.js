@@ -11,6 +11,7 @@ import { fansub, airing, findAnime, opensubs, koTitleByWikidata } from './subs.j
 import { startAiSub, aiStatus, aiId } from './aisub.js';
 import { kofaRow, kofaGet, kofaSearch } from './kofa.js';
 import { feimaoConfig } from './feimao.js';
+import * as history from './history.js';
 
 const PORT = Number(process.env.PORT || 5299);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -123,6 +124,20 @@ async function route(req, res) {
     return image(u, res);
   }
 
+  if (p === '/api/history') {
+    if (req.method === 'POST') {
+      const b = await body(req);
+      const items = Array.isArray(b.items) ? b.items : [b.item];
+      let ok = 0;
+      for (const it of items.slice(0, 300)) if (history.put(it)) ok++;
+      return json(res, 200, { ok });
+    }
+    if (req.method === 'DELETE') {
+      if (q('all') === '1') history.clear(); else if (q('key')) history.remove(q('key'));
+      return json(res, 200, { ok: true });
+    }
+    return json(res, 200, { items: history.list() });
+  }
   if (p === '/api/home') return json(res, 200, { rows: await home(q('lang') === 'ko' ? 'ko' : 'zh') });
   if (p === '/api/anissia') return json(res, 200, { items: ((await airing()) || []).filter((a) => a.cn) });
   if (p === '/api/search') {

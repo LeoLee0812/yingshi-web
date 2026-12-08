@@ -39,16 +39,51 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
-// 观看记录
+// 历史记录：本地先存一份（打开就有），同时同步到服务端 state/history.json（换浏览器、清缓存都还在）
+let histCache = store.get('ys.history', []);
+const histPost = (body) => fetch('/api/history', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+const byAt = (a, b) => (b.at || 0) - (a.at || 0);
 const hist = {
-  all: () => store.get('ys.history', []),
-  get: (key) => hist.all().find((h) => h.key === key),
+  all: () => histCache,
+  get: (key) => histCache.find((h) => h.key === key),
   put(item) {
-    const list = hist.all().filter((h) => h.key !== item.key);
-    list.unshift({ ...item, at: Date.now() });
-    store.set('ys.history', list.slice(0, 60));
+    const it = { ...item, at: Date.now() };
+    histCache = [it, ...histCache.filter((h) => h.key !== it.key)].slice(0, 300);
+    store.set('ys.history', histCache);
+    histPost({ item: it });
+  },
+  del(key) {
+    histCache = histCache.filter((h) => h.key !== key);
+    store.set('ys.history', histCache);
+    return fetch(`/api/history?key=${encodeURIComponent(key)}`, { method: 'DELETE' }).catch(() => {});
+  },
+  clear() {
+    histCache = [];
+    store.set('ys.history', histCache);
+    return fetch('/api/history?all=1', { method: 'DELETE' }).catch(() => {});
+  },
+  // 以服务端为准；第一次同步时把这个浏览器里原有的记录传上去；本地比服务端新的（断网时存的）也保留
+  async sync() {
+    const r = await api('/api/history').catch(() => null);
+    if (!r) return;
+    const map = new Map(r.items.map((x) => [x.key, x]));
+    const first = !store.get('ys.histSynced', false);
+    const up = histCache.filter((x) => (first && !map.has(x.key)) || (map.has(x.key) && (x.at || 0) > (map.get(x.key).at || 0)));
+    for (const x of up) map.set(x.key, x);
+    if (up.length) await histPost({ items: up });
+    store.set('ys.histSynced', true);
+    histCache = [...map.values()].sort(byAt).slice(0, 300);
+    store.set('ys.history', histCache);
   },
 };
+const histDone = (h) => h.d > 0 && h.t / h.d > 0.95;
+const isSeries = (h) => h.epTotal > 1 || (!h.epTotal && h.epNo > 0);
+function histTag(h) {
+  if (h.kind === 'kofa') return '';
+  // 改版前存的旧记录没有 epTotal，不知道有没有下一集，只显示看到第几集
+  if (isSeries(h)) return histDone(h) && h.epTotal ? (h.nextNo ? t.nextShort(h.nextNo) : t.finishedAll) : (h.epNo ? t.ep(h.epNo) : '');
+  return histDone(h) ? t.finished : '';
+}
 
 const watchHref = (p) => {
   const sp = new URLSearchParams();
@@ -103,8 +138,9 @@ const kofaCard = (f) => card({
 });
 const historyCard = (h) => card({
   href: h.href, cover: h.pic, title: (LANG === 'ko' && h.ko) || h.title,
-  tag: h.kind === 'kofa' ? '' : h.epNo ? t.ep(h.epNo) : '', prog: h.d ? h.t / h.d : 0, wide: h.kind === 'kofa',
+  tag: histTag(h), prog: h.d ? h.t / h.d : 0, wide: h.kind === 'kofa',
 });
+const histRow = (cards) => `<section class="row" data-row="history"><h2><a class="row-link" href="#/history">${esc(t.history)}<span aria-hidden="true"> ›</span></a></h2><div class="strip">${cards.join('')}</div></section>`;
 const rowHtml = (key, title, cards) => `<section class="row" data-row="${esc(key)}"><h2>${esc(title)}</h2><div class="strip">${cards.join('')}</div></section>`;
 const skCards = (n) => Array.from({ length: n }, () => '<div class="card"><div class="pic sk"></div></div>').join('');
 const skRows = (n) => Array.from({ length: n }, () => `<section class="row"><div class="sk sk-line"></div><div class="strip">${skCards(9)}</div></section>`).join('');
@@ -149,7 +185,7 @@ async function home() {
   try { data = await api(`/api/home?lang=${LANG}`); } catch { view.innerHTML = `<div class="empty">${esc(t.loadFail)}</div>`; return; }
   const parts = [];
   const h = hist.all().slice(0, 20);
-  if (h.length) parts.push(rowHtml('history', t.rows.history, h.map(historyCard)));
+  if (h.length) parts.push(histRow(h.map(historyCard)));
   for (const r of data.rows) {
     const title = t.rows[r.key] || r.key;
     if (r.kind === 'kofa') parts.push(rowHtml(r.key, title, r.items.map(kofaCard)));
@@ -258,7 +294,15 @@ async function watch(params) {
   const h = hist.get(key);
   let oi = h ? Math.max(0, opts.findIndex((o) => o.label === h.line)) : 0;
   let ep = h ? Math.min(h.ep || 0, opts[oi].eps.length - 1) : 0;
-  const startAt = h?.t || 0;
+  let startAt = h?.t || 0;
+  // 上次那集已经看完：直接从下一集开头播
+  if (h && histDone(h) && ep + 1 < opts[oi].eps.length) { ep += 1; startAt = 0; }
+  // 链接里指定了集数（历史记录页的「下一集」按钮）
+  if (params.get('ep') !== null && Number.isFinite(Number(params.get('ep')))) {
+    const want = Math.min(Math.max(0, Number(params.get('ep'))), opts[oi].eps.length - 1);
+    startAt = h && want === h.ep ? h.t : 0;
+    ep = want;
+  }
 
   const meta = [m.year, info?.rate ? `★ ${Number(info.rate).toFixed(1)}` : '', m.area || (info?.countries || [])[0], m.type, m.remarks]
     .filter(Boolean).map((x) => `<span>${esc(LANG === 'ko' ? koMeta(String(x)) : x)}</span>`).join('');
@@ -308,11 +352,14 @@ async function watch(params) {
     if (!video.duration || !Number.isFinite(video.duration)) return;
     if (!force && Date.now() - lastSave < 5000) return;
     lastSave = Date.now();
-    const e = opts[oi].eps[ep];
+    const eps = opts[oi].eps;
+    const e = eps[ep];
+    const nxt = eps[ep + 1];
     hist.put({
       key, kind: 'vod', title: m.name, ko: LANG === 'ko' ? title : params.get('ko') || '', year: m.year,
       pic: info?.cover || m.pic, href: watchHref({ t: m.name, y: m.year, db: params.get('db') || m.doubanId, o: original, ko: params.get('ko'), a: anime ? 1 : '' }),
-      line: opts[oi].label, ep, epNo: opts[oi].eps.length > 1 ? epNum(e.name, ep) : 0, t: video.currentTime, d: video.duration,
+      line: opts[oi].label, ep, epNo: eps.length > 1 ? epNum(e.name, ep) : 0, epTotal: eps.length,
+      nextNo: nxt ? epNum(nxt.name, ep + 1) : 0, t: video.currentTime, d: video.duration,
     });
   }
 
@@ -562,6 +609,69 @@ async function classic(params) {
   if (more.length) $('.w-more').innerHTML = rowHtml('kofa', t.classics, more.map(kofaCard));
 }
 
+
+// ---------- 历史记录页 ----------
+const fmtT = (sec) => {
+  const x = Math.max(0, Math.floor(sec || 0));
+  const hh = Math.floor(x / 3600);
+  const mm = Math.floor((x % 3600) / 60);
+  const ss = String(x % 60).padStart(2, '0');
+  return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+};
+function ago(ts) {
+  const s = (Date.now() - (ts || 0)) / 1000;
+  if (s < 60) return t.agoNow;
+  if (s < 3600) return t.agoMin(Math.floor(s / 60));
+  if (s < 86400) return t.agoHour(Math.floor(s / 3600));
+  return t.agoDay(Math.floor(s / 86400));
+}
+function histItem(h) {
+  const title = (LANG === 'ko' && h.ko) || h.title;
+  const done = histDone(h);
+  const series = isSeries(h);
+  let where = '';
+  if (h.kind !== 'kofa' && h.d) where = series ? `${t.ep(h.epNo || (h.ep || 0) + 1)} · ${fmtT(h.t)} / ${fmtT(h.d)}` : `${fmtT(h.t)} / ${fmtT(h.d)}`;
+  let next = '';
+  if (series && h.epTotal) next = h.nextNo ? t.nextIs(h.nextNo) : done ? t.finishedAll : t.lastEp;
+  else if (done) next = t.finished;
+  const nextHref = series && h.nextNo ? withParam(h.href, 'ep', String((h.ep || 0) + 1)) : '';
+  const main = done && nextHref ? `<a class="chip on" href="${esc(nextHref)}">${esc(t.nextEp)}</a>`
+    : `<a class="chip on" href="${esc(h.href)}">${esc(t.resume)}</a>${nextHref ? `<a class="chip" href="${esc(nextHref)}">${esc(t.nextEp)}</a>` : ''}`;
+  return `<div class="hist-item${h.kind === 'kofa' ? ' wide' : ''}">
+    <a class="pic" href="${esc(h.href)}" tabindex="-1">${h.pic ? `<img src="${esc(img(h.pic))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</a>
+    <div class="info">
+      <a class="t" href="${esc(h.href)}">${esc(title)}</a>
+      <div class="m">${esc([where, ago(h.at)].filter(Boolean).join(' · '))}</div>
+      ${h.d ? `<div class="pbar"><i style="transform:scaleX(${Math.min(1, h.t / h.d).toFixed(3)})"></i></div>` : ''}
+      ${next ? `<div class="next${h.nextNo ? ' has' : ''}">${esc(next)}</div>` : ''}
+    </div>
+    <div class="acts">${main}<button class="chip del" data-del="${esc(h.key)}" aria-label="${esc(t.remove)}" title="${esc(t.remove)}">×</button></div>
+  </div>`;
+}
+async function historyPage() {
+  view.innerHTML = `<div class="hist"><div class="hist-head"><h1>${esc(t.history)}</h1></div></div>`;
+  await hist.sync();
+  const draw = () => {
+    const items = hist.all();
+    view.innerHTML = `<div class="hist">
+      <div class="hist-head"><h1>${esc(t.history)}</h1>${items.length ? `<button class="chip" data-act="clear">${esc(t.clearAll)}</button>` : ''}</div>
+      ${items.length ? `<div class="hist-list">${items.map(histItem).join('')}</div>` : `<div class="empty">${esc(t.historyEmpty)}</div>`}
+    </div>`;
+  };
+  draw();
+  let armed = 0;
+  view.onclick = async (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) { await hist.del(del.dataset.del); draw(); return; }
+    const clr = e.target.closest('[data-act="clear"]');
+    if (!clr) return;
+    // 清空要连点两下，防误触（不用浏览器弹窗）
+    if (Date.now() - armed > 3000) { armed = Date.now(); clr.textContent = t.clearConfirm; return; }
+    await hist.clear();
+    draw();
+  };
+}
+
 // ---------- 路由 ----------
 function syncLangLinks() {
   document.querySelectorAll('.lang a').forEach((a) => {
@@ -577,6 +687,9 @@ function route() {
   const [path, qs] = h.split('?');
   const params = new URLSearchParams(qs || '');
   window.scrollTo(0, 0);
+  view.onclick = null;
+  $('#navHist')?.classList.toggle('on', path === '/history');
+  if (path === '/history') return historyPage();
   if (path === '/search') return search(params.get('q') || '');
   if (path === '/watch') return watch(params);
   if (path === '/classic') return classic(params);
@@ -603,4 +716,5 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') v.currentTime -= 10;
   else if (e.key === 'f') v.requestFullscreen?.();
 });
-route();
+$('#navHist').textContent = t.history;
+hist.sync().finally(route);

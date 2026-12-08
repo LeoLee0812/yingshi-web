@@ -3,3 +3,4 @@ node_modules/
 .cache/
 data/kofa_raw.json
 config/sources.json
+state/
