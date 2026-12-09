@@ -416,10 +416,89 @@ async function watch(params) {
   });
 
   // ---------- 韩语字幕：字幕组（动漫）→ OpenSubtitles（电影/美剧）→ AI 边做边出 ----------
+  // 中文版看英语片时改成「英文字幕」学英语模式：只找 OpenSubtitles 英文字幕；国内片源多半烧了中英字幕，
+  // 默认在画面底部盖一条模糊遮挡条，把干净的英文字幕画在遮挡条上
   const dbId = params.get('db') || m.doubanId || '';
   const subs = (() => {
     const bar = $('.subbar');
-    const need = lang !== 'ko';
+    const en = LANG === 'zh' && lang === 'en';
+    const need = en || lang !== 'ko';
+    const subName = en ? t.enSub : t.koSub;
+    const playerEl = $('.player');
+    let mask = store.get('ys.mask', true);
+    let maskH = store.get('ys.maskh', 17); // 遮挡条高度，占画面高度的百分比
+    const maskEl = document.createElement('div');
+    maskEl.className = 'burnmask';
+    maskEl.hidden = true;
+    maskEl.innerHTML = '<div class="en-cue"></div>';
+    playerEl.append(maskEl);
+    const cueEl = $('.en-cue', maskEl);
+    // 遮挡条按视频真实画面（去掉黑边）定位
+    function placeMask() {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const W = playerEl.clientWidth;
+      const H = playerEl.clientHeight;
+      if (!vw || !vh || !W || !H) return;
+      const k = Math.min(W / vw, H / vh);
+      const w = vw * k;
+      const h = vh * k;
+      const bh = h * maskH / 100;
+      Object.assign(maskEl.style, {
+        left: `${(W - w) / 2}px`, width: `${w}px`, top: `${(H - h) / 2 + h - bh}px`, height: `${bh}px`, fontSize: `${Math.max(14, h * 0.04)}px`,
+      });
+    }
+    const masking = () => en && mask && cues.length > 0;
+    function syncMask() {
+      maskEl.hidden = !masking();
+      if (track) track.mode = !cues.length && !ai ? 'disabled' : masking() ? 'hidden' : 'showing';
+      if (!maskEl.hidden) { placeMask(); showCue(); }
+    }
+    function showCue() {
+      // 字幕文件里的换行多半只是排版折行，合成一行；对话用「-」分人的保留换行
+      cueEl.textContent = track ? [...(track.activeCues || [])].map((c) => c.text.replace(/\n(?!-)/g, ' ')).join('\n') : '';
+    }
+    if (en) {
+      new ResizeObserver(placeMask).observe(playerEl);
+      video.addEventListener('loadedmetadata', placeMask);
+      // 遮挡条盖在视频上，浏览器自带的控制条会被盖住、视频自己全屏也看不到遮挡条，
+      // 所以学英语模式换成自己的控制条（在遮挡条上层），全屏改成整个播放器全屏
+      P.fs = () => (document.fullscreenElement ? document.exitFullscreen() : playerEl.requestFullscreen?.());
+      video.controls = false;
+      const ctl = document.createElement('div');
+      ctl.className = 'ctl';
+      ctl.innerHTML = `<button class="c-play" aria-label="play"></button><span class="c-time"></span>
+        <input class="c-seek" type="range" min="0" max="1000" value="0" aria-label="seek">
+        <button class="c-mute" aria-label="mute"></button><button class="c-fs" aria-label="fullscreen">⛶</button>`;
+      playerEl.append(ctl);
+      const seek = $('.c-seek', ctl);
+      const clock = (x) => { x = Math.max(0, Math.floor(x || 0)); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
+      let dragging = false;
+      const paint = () => {
+        $('.c-play', ctl).textContent = video.paused ? '▶' : '❚❚';
+        $('.c-mute', ctl).textContent = video.muted || !video.volume ? '🔇' : '🔊';
+        const d = video.duration || 0;
+        $('.c-time', ctl).textContent = `${clock(video.currentTime)} / ${clock(d)}`;
+        if (!dragging && d) seek.value = String(Math.round((video.currentTime / d) * 1000));
+        const shown = video.paused || Date.now() < hideAt;
+        ctl.classList.toggle('show', shown);
+        maskEl.classList.toggle('up', shown);
+      };
+      let hideAt = 0;
+      const wake = () => { hideAt = Date.now() + 2500; paint(); setTimeout(paint, 2600); };
+      ['timeupdate', 'play', 'pause', 'volumechange', 'loadedmetadata'].forEach((ev) => video.addEventListener(ev, paint));
+      playerEl.addEventListener('mousemove', wake);
+      playerEl.addEventListener('mouseleave', () => { hideAt = 0; paint(); });
+      video.addEventListener('click', () => { if (video.paused) video.play(); else video.pause(); });
+      video.addEventListener('dblclick', () => P.fs());
+      $('.c-play', ctl).addEventListener('click', () => { if (video.paused) video.play(); else video.pause(); });
+      $('.c-mute', ctl).addEventListener('click', () => { video.muted = !video.muted; });
+      $('.c-fs', ctl).addEventListener('click', () => P.fs());
+      seek.addEventListener('input', () => { dragging = true; const d = video.duration || 0; $('.c-time', ctl).textContent = `${clock((seek.value / 1000) * d)} / ${clock(d)}`; });
+      seek.addEventListener('change', () => { dragging = false; if (video.duration) video.currentTime = (seek.value / 1000) * video.duration; });
+      paint();
+      P.fs = () => (document.fullscreenElement ? document.exitFullscreen() : playerEl.requestFullscreen?.());
+    }
     const offKey = `ys.off.${key}`;
     let offset = store.get(offKey, 0);
     let pos = store.get('ys.subpos', 'up');
@@ -427,7 +506,8 @@ async function watch(params) {
     let who = '';
     let link = '';
     let track = null;
-    let auto = LANG === 'ko';
+    let auto = LANG === 'ko' || en;
+    let aligning = false;
     let seq = 0;
     let ai = null;
     let seekTimer = 0;
@@ -441,8 +521,11 @@ async function watch(params) {
       return cue;
     };
     function ensureTrack() {
-      if (!track) track = video.addTextTrack('subtitles', '한국어', 'ko');
-      track.mode = 'showing';
+      if (!track) {
+        track = en ? video.addTextTrack('subtitles', 'English', 'en') : video.addTextTrack('subtitles', '한국어', 'ko');
+        if (en) track.addEventListener('cuechange', showCue);
+      }
+      track.mode = masking() ? 'hidden' : 'showing';
     }
     function draw() {
       ensureTrack();
@@ -455,21 +538,22 @@ async function watch(params) {
     }
     const fmt = (ms) => `${ms > 0 ? '+' : ''}${(ms / 1000).toFixed(1)}s`;
     const tools = () => `<button class="chip" data-act="minus">−0.5s</button><span class="state">${fmt(offset)}</span><button class="chip" data-act="plus">+0.5s</button>
-      <button class="chip" data-act="pos">${esc(t.pos)} ${pos === 'up' ? '↑' : '↓'}</button>`;
+      ${en ? `<button class="chip${mask ? ' on' : ''}" data-act="mask">${esc(t.mask)}</button>${mask ? '<button class="chip" data-act="mlow">▾</button><button class="chip" data-act="mhigh">▴</button>' : ''}` : ''}
+      ${en && mask ? '' : `<button class="chip" data-act="pos">${esc(t.pos)} ${pos === 'up' ? '↑' : '↓'}</button>`}`;
     function ui(state, extra = {}) {
       bar.hidden = !need;
       if (!need) return;
       if (state === 'on') {
-        bar.innerHTML = `<button class="chip on" data-act="off">${esc(t.subFrom(who))}</button>${link ? `<a class="chip" href="${esc(link)}" target="_blank" rel="noopener">↗</a>` : ''}${tools()}`;
+        bar.innerHTML = `<button class="chip on" data-act="off">${esc(en ? t.enSubFrom(who) : t.subFrom(who))}</button>${aligning ? `<span class="state">${esc(t.aligning)}</span>` : ''}${link ? `<a class="chip" href="${esc(link)}" target="_blank" rel="noopener">↗</a>` : ''}${tools()}`;
       } else if (state === 'ai') {
         const p = Math.round((extra.progress || 0) * 100);
         bar.innerHTML = `<button class="chip on" data-act="off">${esc(t.aiMaking(p))}</button><span class="bar-fill"><i style="transform:scaleX(${(p / 100).toFixed(3)})"></i></span>${tools()}`;
       } else if (state === 'idle') {
-        bar.innerHTML = `<button class="chip" data-act="load">${esc(t.koSub)}</button>`;
+        bar.innerHTML = `<button class="chip" data-act="load">${esc(subName)}</button>`;
       } else if (state === 'loading') {
-        bar.innerHTML = `<button class="chip" disabled>${esc(t.koSub)}…</button>`;
+        bar.innerHTML = `<button class="chip" disabled>${esc(subName)}…</button>`;
       } else if (state === 'missing') {
-        bar.innerHTML = `${extra.note ? `<span class="state">${esc(extra.note)}</span>` : ''}<button class="chip" data-act="ai">${esc(t.makeAi)}</button>`;
+        bar.innerHTML = `${extra.note ? `<span class="state">${esc(extra.note)}</span>` : ''}${en ? `<button class="chip" data-act="load">${esc(t.retry)}</button>` : `<button class="chip" data-act="ai">${esc(t.makeAi)}</button>`}`;
       } else if (state === 'aierr') {
         bar.innerHTML = `<span class="state">${esc(t.aiFail)}</span><button class="chip" data-act="ai">${esc(t.retry)}</button>`;
       }
@@ -481,28 +565,35 @@ async function watch(params) {
       who = w;
       link = l;
       draw();
+      syncMask();
       ui('on');
     }
     const cur = () => opts[oi].eps[ep];
     async function tryLoad() {
       const my = ++seq;
       ai = null;
+      aligning = false;
       clearInterval(P.subPoll);
       ui('loading');
       const e = cur();
       const n = opts[oi].eps.length > 1 ? epNum(e.name, ep) : 1;
       try {
-        if (anime) {
+        if (anime && !en) {
           const r2 = await api(`/api/subs/fansub?${new URLSearchParams({ t: m.name, o: original, ep: String(n) })}`);
           if (my !== seq) return;
           if (r2.found) { apply(r2.cues, r2.maker, r2.blog); return; }
         }
         if (dbId) {
           const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
-          const r3 = await api(`/api/subs/os?${new URLSearchParams({ db: dbId, ep: String(n), dur: String(dur) })}`).catch(() => null);
+          const r3 = await api(`/api/subs/os?${new URLSearchParams({ db: dbId, ep: String(n), dur: String(dur), lang: en ? 'eng' : 'kor' })}`).catch(() => null);
           if (my !== seq) return;
-          if (r3?.found) { apply(r3.cues, 'OpenSubtitles'); return; }
+          if (r3?.found) {
+            apply(r3.cues, 'OpenSubtitles');
+            if (en) autoAlign(my, n, dur, e.url);
+            return;
+          }
         }
+        if (en) { ui('missing', { note: t.enMissing }); return; }
         const st = await api(`/api/subs/ai-status?u=${encodeURIComponent(e.url)}`);
         if (my !== seq) return;
         if (st.state === 'done') { apply(st.cues, t.subAi); return; }
@@ -512,6 +603,20 @@ async function watch(params) {
       } catch {
         if (my === seq) ui('missing');
       }
+    }
+    // 英文字幕：服务端听一段原声和字幕比对，自动校正时间轴（片源和字幕版本不同常差好几秒）
+    async function autoAlign(my, n, dur, url) {
+      aligning = true;
+      ui('on');
+      const r = await api(`/api/subs/align?${new URLSearchParams({ db: dbId, ep: String(n), dur: String(dur), u: url })}`).catch(() => null);
+      if (my !== seq) return;
+      aligning = false;
+      if (r?.ok) {
+        cues = cues.map((c) => ({ ...c, start: Math.round(c.start * r.scale + r.offset), end: Math.round(c.end * r.scale + r.offset) }));
+        draw();
+        syncMask();
+      }
+      ui('on');
     }
     async function startAi(my = ++seq) {
       cues = [];
@@ -565,7 +670,9 @@ async function watch(params) {
       if (!act) return;
       if (act === 'load') { auto = true; tryLoad(); }
       if (act === 'ai') startAi();
-      if (act === 'off') { auto = false; seq++; ai = null; clearInterval(P.subPoll); cues = []; draw(); track.mode = 'disabled'; ui('idle'); }
+      if (act === 'off') { auto = false; seq++; ai = null; clearInterval(P.subPoll); cues = []; draw(); syncMask(); track.mode = 'disabled'; ui('idle'); }
+      if (act === 'mask') { mask = !mask; store.set('ys.mask', mask); syncMask(); ui('on'); }
+      if (act === 'mlow' || act === 'mhigh') { maskH = Math.min(40, Math.max(6, maskH + (act === 'mhigh' ? 2 : -2))); store.set('ys.maskh', maskH); placeMask(); }
       if (act === 'minus' || act === 'plus') { offset += act === 'plus' ? 500 : -500; store.set(offKey, offset); draw(); if (!ai || ai.done) ui('on'); }
       if (act === 'pos') { pos = pos === 'up' ? 'down' : 'up'; store.set('ys.subpos', pos); draw(); if (!ai || ai.done) ui('on'); }
     });
@@ -574,8 +681,10 @@ async function watch(params) {
         clearInterval(P.subPoll);
         seq++;
         ai = null;
+        aligning = false;
         cues = [];
         if (track) draw();
+        syncMask();
         if (!need) { ui('none'); return; }
         if (auto) {
           // 等拿到时长再查（OpenSubtitles 要按时长挑版本）
@@ -714,7 +823,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === ' ') { e.preventDefault(); if (v.paused) v.play(); else v.pause(); }
   else if (e.key === 'ArrowRight') v.currentTime += 10;
   else if (e.key === 'ArrowLeft') v.currentTime -= 10;
-  else if (e.key === 'f') v.requestFullscreen?.();
+  else if (e.key === 'f') (player.fs ? player.fs() : v.requestFullscreen?.());
 });
 $('#navHist').textContent = t.history;
 hist.sync().finally(route);

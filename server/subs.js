@@ -254,6 +254,8 @@ export async function fansub({ title, original, ep }) {
 
 // ---------- 电影 / 美剧：OpenSubtitles 上现成的韩语字幕（真人翻译） ----------
 
+// OpenSubtitles 塞在片头片尾的广告句
+const OS_ADS = /osdb\.link|opensubtitles|rate this subtitle|%url%|advertise your product|support us and become vip|subtitles? (by|downloaded)|www\./i;
 const OS_HEADERS = { 'x-user-agent': 'TemporaryUserAgent', 'user-agent': 'TemporaryUserAgent' };
 const isLatin = (s) => !!s && /^[\x20-\x7eÀ-ɏ]+$/.test(s) && /[a-z]/i.test(s);
 
@@ -283,8 +285,9 @@ function fitScale(dur, last) {
 }
 const lastTs = (s) => { const m = String(s || '').match(/(\d+):(\d+):(\d+)/); return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0; };
 
-// info：豆瓣条目（title / original / aka / year / type）；ep：第几集；dur：视频时长（秒，可选）
-export async function opensubs({ info, ep = 1, dur = 0 }) {
+// info：豆瓣条目（title / original / aka / year / type）；ep：第几集；dur：视频时长（秒，可选）；lang：kor 韩语 / eng 英语
+export async function opensubs({ info, ep = 1, dur = 0, lang = 'kor' }) {
+  if (!['kor', 'eng'].includes(lang)) lang = 'kor';
   if (!info) return { found: false, reason: 'no-info' };
   const tv = info.type === 'tv';
   const season = tv ? Number(norm(info.title).match(/第(\d+)季/)?.[1] || String(info.original).match(/Season\s*(\d+)/i)?.[1] || 1) : 0;
@@ -295,12 +298,12 @@ export async function opensubs({ info, ep = 1, dur = 0 }) {
   const imdb = await imdbFind([...new Set(names)].slice(0, 3), info.year, tv);
   if (!imdb) return { found: false, reason: 'no-imdb' };
   const num = imdb.id.slice(2);
-  const path_ = tv ? `episode-${ep}/imdbid-${num}/season-${season}/sublanguageid-kor` : `imdbid-${num}/sublanguageid-kor`;
+  const path_ = tv ? `episode-${ep}/imdbid-${num}/season-${season}/sublanguageid-${lang}` : `imdbid-${num}/sublanguageid-${lang}`;
   const list = await cached('os-search', path_, 3 * 24 * HOUR, () =>
     getJson(`https://rest.opensubtitles.org/search/${path_}`, { prefer: 'proxy', timeout: 15000, headers: OS_HEADERS })).catch(() => []);
   let cands = (list || []).filter((x) => String(x.SubSumCD) === '1' && String(x.SubForeignPartsOnly) !== '1'
     && /^(srt|smi|ass|ssa|vtt)$/i.test(x.SubFormat || ''));
-  if (!cands.length) return { found: false, reason: 'no-korean-sub', imdb: imdb.id };
+  if (!cands.length) return { found: false, reason: lang === 'eng' ? 'no-english-sub' : 'no-korean-sub', imdb: imdb.id };
   // 有视频时长就挑「最后一句 + 片尾演职员表」最贴近片长的版本；帧率不同（PAL 25 帧加速版很常见）就按比例缩放时间轴
   const pick = (x) => {
     const n = Number(x.SubDownloadsCnt) || 0;
@@ -312,13 +315,15 @@ export async function opensubs({ info, ep = 1, dur = 0 }) {
   };
   cands = cands.map((x) => ({ x, ...pick(x) })).sort((a, b) => b.score - a.score);
   for (const { x, k } of cands.slice(0, 3)) {
-    const cues = await cached('os-file', String(x.IDSubtitleFile), 30 * 24 * HOUR, async () => {
+    const cues = await cached('os-file', `${x.IDSubtitleFile}${lang === 'eng' ? '|eng3' : ''}`, 30 * 24 * HOUR, async () => {
       const r = await smartFetch(x.SubDownloadLink, { prefer: 'proxy', timeout: 20000, headers: OS_HEADERS });
       let buf = Buffer.from(await r.arrayBuffer());
       if (buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf);
       const enc = String(x.SubEncoding || '').toUpperCase();
       const text = /949|EUC-KR|KS_C/.test(enc) ? new TextDecoder('euc-kr').decode(buf) : decodeText(buf);
-      const c = toCues(text, x.SubFileName || `x.${x.SubFormat}`);
+      let c = toCues(text, x.SubFileName || `x.${x.SubFormat}`);
+      // 英文字幕常带听障标注（[laughs]、(door closes)），学口语用不上，去掉
+      if (lang === 'eng') c = c.map((q) => ({ ...q, text: q.text.replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/^[ \t]*-?[ \t]*[A-Z][A-Z .']+:\s*/gm, '').split('\n').map((l) => l.trim()).filter((l) => l && l !== '-').join('\n') })).filter((q) => q.text && !OS_ADS.test(q.text));
       return c.length ? c : null;
     }).catch(() => null);
     if (!cues?.length) continue;

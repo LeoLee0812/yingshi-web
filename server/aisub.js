@@ -10,9 +10,9 @@ import { CACHE_DIR, sha1 } from './cache.js';
 import { duration, filterAds, fixTs } from './hls.js';
 
 const CHUNK = 60;
-const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), '.cache/whisper-cpp/ggml-large-v3-turbo-q5_0.bin');
-const WHISPER = process.env.WHISPER_BIN || '/opt/homebrew/bin/whisper-cli';
-const FFMPEG = process.env.FFMPEG_BIN || '/opt/homebrew/bin/ffmpeg';
+export const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), '.cache/whisper-cpp/ggml-large-v3-turbo-q5_0.bin');
+export const WHISPER = process.env.WHISPER_BIN || '/opt/homebrew/bin/whisper-cli';
+export const FFMPEG = process.env.FFMPEG_BIN || '/opt/homebrew/bin/ffmpeg';
 const LLM_MODEL = process.env.OPENLUX_MODEL || 'gpt-5.4-nano';
 const LANG_NAME = { ja: '日语', zh: '中文', en: '英语', ko: '韩语', auto: '原文' };
 // whisper 在静音/音乐段常见的幻觉句
@@ -115,7 +115,7 @@ async function run(job, port) {
 }
 
 // 去广告后的分片表（时间轴和播放器看到的一致）
-async function mediaPlaylist(url) {
+export async function mediaPlaylist(url) {
   let { text, url: u } = await getText(url, { prefer: 'direct', timeout: 12000 });
   for (let i = 0; i < 2 && text.includes('#EXT-X-STREAM-INF'); i++) {
     const sub = text.split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#'));
@@ -136,7 +136,7 @@ async function mediaPlaylist(url) {
   return { segs, total: t, enc };
 }
 
-async function fetchSeg(url) {
+export async function fetchSeg(url) {
   for (let i = 0; ; i++) {
     try {
       const r = await smartFetch(url, { prefer: 'direct', timeout: 30000 });

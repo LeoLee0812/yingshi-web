@@ -8,6 +8,7 @@ import * as vod from './sources.js';
 import * as douban from './douban.js';
 import { playlist, segment } from './hls.js';
 import { fansub, airing, findAnime, opensubs, koTitleByWikidata } from './subs.js';
+import { align } from './align.js';
 import { startAiSub, aiStatus, aiId } from './aisub.js';
 import { kofaRow, kofaGet, kofaSearch } from './kofa.js';
 import { feimaoConfig } from './feimao.js';
@@ -55,10 +56,18 @@ async function body(req) {
   try { return JSON.parse(s || '{}'); } catch { return {}; }
 }
 
+// 中文版首页第一排：《老友记》十季，看剧学英语用（播放页自动挂英文字幕）
+const FRIENDS = ['1393859', '3286528', '3286531', '3286536', '3286538', '3286543', '3286547', '3286548', '3286549', '3286552'];
+async function friendsRow() {
+  const list = await Promise.all(FRIENDS.map((id) => douban.subject(id).catch(() => null)));
+  return list.filter(Boolean).map((d) => ({ db: d.db, title: d.title, year: d.year, cover: d.cover, rate: d.rate }));
+}
+
 async function home(lang) {
-  const defs = douban.ROWS[lang] || douban.ROWS.zh;
+  const defs = lang === 'ko' ? douban.ROWS.ko : [{ key: 'friends', kind: 'friends' }, ...douban.ROWS.zh];
   const rows = await Promise.all(defs.map(async (d) => {
     try {
+      if (d.kind === 'friends') return { key: d.key, kind: 'douban', items: await friendsRow() };
       if (d.kind === 'kofa') return { key: d.key, kind: 'kofa', items: kofaRow() };
       if (d.kind === 'anissia') {
         // 第一次要逐个查中文名，慢；先不等，前端过会儿再来拿
@@ -181,7 +190,17 @@ async function route(req, res) {
   }
   if (p === '/api/subs/os') {
     const info = q('db') ? await douban.subject(q('db')).catch(() => null) : null;
-    return json(res, 200, await opensubs({ info, ep: Number(q('ep')) || 1, dur: Number(q('dur')) || 0 }));
+    return json(res, 200, await opensubs({ info, ep: Number(q('ep')) || 1, dur: Number(q('dur')) || 0, lang: q('lang') === 'eng' ? 'eng' : 'kor' }));
+  }
+  // 英文字幕自动对齐（听一段原声和字幕比对），返回比例和偏移
+  if (p === '/api/subs/align') {
+    const u = safeUrl(q('u') || '');
+    const info = q('db') ? await douban.subject(q('db')).catch(() => null) : null;
+    if (!u || !info) return json(res, 400, { ok: false });
+    const ep = Number(q('ep')) || 1;
+    const r = await opensubs({ info, ep, dur: Number(q('dur')) || 0, lang: 'eng' });
+    if (!r.found) return json(res, 200, { ok: false, reason: 'no-sub' });
+    return json(res, 200, await align({ url: u, cues: r.cues, key: `${r.imdb}|${ep}|${r.release}|${r.scale}` }).catch((e) => ({ ok: false, reason: String(e?.message || e) })));
   }
   if (p === '/api/subs/ai' && req.method === 'POST') {
     const b = await body(req);
