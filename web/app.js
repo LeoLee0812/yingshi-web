@@ -2,6 +2,10 @@
 import { T } from './i18n.js';
 
 const LANG = location.pathname.startsWith('/ko') ? 'ko' : 'zh';
+// 电视模式：投影仪 App（UA 带 YingshiTV）或链接带 ?tv，用遥控器方向键操作
+const TV = /YingshiTV/.test(navigator.userAgent) || /[?&]tv\b/.test(location.search);
+// 服务端配置（看剧学英语是否开启），启动时拉一次
+const CFG = { enStudy: false };
 // 路由切换时自己回到顶部，不要浏览器恢复旧的滚动位置
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 const t = T[LANG];
@@ -10,6 +14,7 @@ const view = $('#view');
 
 document.documentElement.lang = LANG === 'ko' ? 'ko' : 'zh-CN';
 document.documentElement.classList.toggle('ko', LANG === 'ko');
+document.documentElement.classList.toggle('tv', TV);
 document.title = t.brand;
 $('#brand').textContent = t.brand;
 $('#q').placeholder = t.search;
@@ -184,9 +189,10 @@ async function home() {
   let data;
   try { data = await api(`/api/home?lang=${LANG}`); } catch { view.innerHTML = `<div class="empty">${esc(t.loadFail)}</div>`; return; }
   const parts = [];
-  const h = hist.all().slice(0, 20);
+  const h = hist.all().filter((x) => !(TV && x.kind === 'kofa')).slice(0, 20);
   if (h.length) parts.push(histRow(h.map(historyCard)));
   for (const r of data.rows) {
+    if (TV && r.kind === 'kofa') continue;
     const title = t.rows[r.key] || r.key;
     if (r.kind === 'kofa') parts.push(rowHtml(r.key, title, r.items.map(kofaCard)));
     else if (r.kind === 'anime') parts.push(rowHtml(r.key, title, r.pending ? [skCards(9)] : r.items.map(anissiaCard)));
@@ -224,6 +230,7 @@ async function search(q) {
   ];
   let html = head;
   if (cards.length) html += `<div class="grid">${cards.join('')}</div>`;
+  if (TV) d.kofa = [];
   if (d.kofa.length) html += `<section class="row"><h2>${esc(t.classics)}</h2><div class="grid wide">${d.kofa.map(kofaCard).join('')}</div></section>`;
   if (!cards.length && !d.kofa.length) html += `<div class="empty">${esc(t.noResult)}</div>`;
   view.innerHTML = html;
@@ -233,6 +240,7 @@ async function search(q) {
 // ---------- 播放页 ----------
 let player = null;
 function destroyPlayer() {
+  document.documentElement.classList.remove('tvfs-on');
   if (!player) return;
   try { player.save(); } catch {}
   player.hls?.destroy();
@@ -308,7 +316,7 @@ async function watch(params) {
     .filter(Boolean).map((x) => `<span>${esc(LANG === 'ko' ? koMeta(String(x)) : x)}</span>`).join('');
   const intro = info?.intro || m.content || '';
   view.innerHTML = `<div class="watch">
-    <div class="player"><video controls playsinline preload="auto" controlslist="nodownload"></video><div class="msg"><div class="spin"></div></div></div>
+    <div class="player"><video${TV ? ' tabindex="0"' : ' controls'} playsinline preload="auto" controlslist="nodownload"></video><div class="msg"><div class="spin"></div></div></div>
     <div class="w-head"><div><h1 class="w-title">${esc(title)}</h1><div class="w-meta">${meta}</div></div></div>
     <div class="subbar" hidden></div>
     <div class="chips" role="tablist" aria-label="${esc(t.lines)}"></div>
@@ -327,6 +335,7 @@ async function watch(params) {
   let lastSave = 0;
   let mediaRecovered = false;
   const P = (player = { video, save, hls: null, stallTimer: 0, subPoll: 0 });
+  if (TV) tvPlayer(P, title);
 
   function renderChips() {
     $('.chips').innerHTML = opts.length > 1
@@ -421,7 +430,7 @@ async function watch(params) {
   const dbId = params.get('db') || m.doubanId || '';
   const subs = (() => {
     const bar = $('.subbar');
-    const en = LANG === 'zh' && lang === 'en';
+    const en = CFG.enStudy && LANG === 'zh' && lang === 'en';
     const need = en || lang !== 'ko';
     const subName = en ? t.enSub : t.koSub;
     const playerEl = $('.player');
@@ -761,7 +770,7 @@ async function historyPage() {
   view.innerHTML = `<div class="hist"><div class="hist-head"><h1>${esc(t.history)}</h1></div></div>`;
   await hist.sync();
   const draw = () => {
-    const items = hist.all();
+    const items = hist.all().filter((x) => !(TV && x.kind === 'kofa'));
     view.innerHTML = `<div class="hist">
       <div class="hist-head"><h1>${esc(t.history)}</h1>${items.length ? `<button class="chip" data-act="clear">${esc(t.clearAll)}</button>` : ''}</div>
       ${items.length ? `<div class="hist-list">${items.map(histItem).join('')}</div>` : `<div class="empty">${esc(t.historyEmpty)}</div>`}
@@ -817,7 +826,7 @@ $('#search').addEventListener('submit', (e) => {
 // 播放页快捷键：空格暂停、左右快退快进、f 全屏（焦点在视频上时交给浏览器自己处理）
 document.addEventListener('keydown', (e) => {
   const v = player?.video;
-  if (!v || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (TV || !v || e.metaKey || e.ctrlKey || e.altKey) return;
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement === v) return;
   if (e.key === ' ') { e.preventDefault(); if (v.paused) v.play(); else v.pause(); }
@@ -826,4 +835,192 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'f') (player.fs ? player.fs() : v.requestFullscreen?.());
 });
 $('#navHist').textContent = t.history;
-hist.sync().finally(route);
+// ---------- 电视模式：遥控器方向键找焦点、播放页全屏操作 ----------
+const FOCUSABLE = 'a[href], button:not([disabled]), input, video[tabindex], [tabindex="0"]';
+function focusables() {
+  return Array.prototype.filter.call(document.querySelectorAll(FOCUSABLE), (el) => {
+    if (el.tabIndex < 0 || el.closest('[hidden]')) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+}
+function tvFocus(el) {
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  const strip = el.closest('.strip');
+  // 横向片条里左右移动只横着滚，换行时把这一排滚到屏幕中间
+  try { el.scrollIntoView({ block: 'center', inline: strip ? 'center' : 'nearest' }); } catch (e) { el.scrollIntoView(false); }
+  if (el === document.querySelector('.bar *:focus')) window.scrollTo(0, 0);
+}
+function tvMove(dir) {
+  const cur = document.activeElement;
+  const list = focusables();
+  if (!cur || cur === document.body || list.indexOf(cur) < 0) {
+    const inView = list.find((el) => { const r = el.getBoundingClientRect(); return r.top >= 60 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; });
+    tvFocus(inView || list[0]);
+    return true;
+  }
+  const a = cur.getBoundingClientRect();
+  const ax = a.left + a.width / 2;
+  const ay = a.top + a.height / 2;
+  let best = null;
+  let bestScore = Infinity;
+  for (const el of list) {
+    if (el === cur) continue;
+    const b = el.getBoundingClientRect();
+    const bx = b.left + b.width / 2;
+    const by = b.top + b.height / 2;
+    let main;
+    let cross;
+    if (dir === 'left' || dir === 'right') {
+      main = dir === 'left' ? a.left - b.right : b.left - a.right;
+      if ((dir === 'left' ? bx >= ax : bx <= ax)) continue;
+      // 只在同一行里找（纵向有重叠）
+      const ov = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (ov < Math.min(a.height, b.height) * 0.3) continue;
+      cross = Math.abs(by - ay);
+    } else {
+      main = dir === 'up' ? a.top - b.bottom : b.top - a.bottom;
+      if ((dir === 'up' ? by >= ay - 2 : by <= ay + 2)) continue;
+      // 横向超出屏幕的片条卡片按到屏幕的距离算，避免跳到看不见的地方
+      const vx = Math.max(0, Math.min(innerWidth, bx));
+      cross = Math.abs(vx - ax) + (bx < 0 || bx > innerWidth ? 2000 : 0);
+    }
+    const score = Math.max(0, main) + cross * (dir === 'left' || dir === 'right' ? 2 : 0.6);
+    if (score < bestScore) { bestScore = score; best = el; }
+  }
+  // 跳进另一组（线路 / 选集）时，直接落到当前选中的那个
+  if (best && best.parentElement !== cur.parentElement) {
+    const on = best.parentElement && best.parentElement.querySelector('.on');
+    if (on && (best.parentElement.classList.contains('chips') || best.parentElement.classList.contains('eps'))) best = on;
+  }
+  if (best) tvFocus(best);
+  else if (dir === 'up') { window.scrollTo(0, 0); tvFocus(document.querySelector('.bar a, .bar input')); }
+  return true;
+}
+
+// 播放器：选好片自动全屏播；全屏时 OK 暂停/继续、左右快退快进（按住越跳越快）、返回键退出全屏
+function tvPlayer(P, title) {
+  const video = P.video;
+  const playerEl = video.closest('.player');
+  const osd = document.createElement('div');
+  osd.className = 'tvosd';
+  osd.innerHTML = '<div class="tvosd-t"></div><div class="tvosd-row"><span class="tvosd-st"></span><span class="tvosd-bar"><i></i></span><span class="tvosd-time"></span></div>';
+  playerEl.append(osd);
+  const clock = (x) => {
+    x = Math.max(0, Math.floor(x || 0));
+    const hh = Math.floor(x / 3600);
+    const mm = Math.floor((x % 3600) / 60);
+    const ss = String(x % 60).padStart(2, '0');
+    return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+  };
+  let hideTimer = 0;
+  let pending = null; // 快进快退时先只动进度条，松手后再真正跳
+  let seekTimer = 0;
+  function paint() {
+    const d = video.duration || 0;
+    const at = pending !== null ? pending : video.currentTime;
+    $('.tvosd-t', osd).textContent = document.querySelector('.w-title')?.textContent || title;
+    $('.tvosd-st', osd).textContent = pending !== null ? (pending > video.currentTime ? '»' : '«') : video.paused ? '❚❚' : '▶';
+    $('.tvosd-time', osd).textContent = `${clock(at)} / ${clock(d)}`;
+    $('.tvosd-bar i', osd).style.transform = `scaleX(${d ? Math.min(1, at / d).toFixed(4) : 0})`;
+  }
+  function show(ms = 3500) {
+    paint();
+    osd.classList.add('show');
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => { if (!video.paused) osd.classList.remove('show'); }, ms);
+  }
+  ['timeupdate', 'durationchange'].forEach((ev) => video.addEventListener(ev, () => { if (osd.classList.contains('show')) paint(); }));
+  video.addEventListener('pause', () => show());
+  video.addEventListener('play', () => show(2000));
+  let autoFs = true;
+  video.addEventListener('playing', () => {
+    if (autoFs) { autoFs = false; P.enterFs(); }
+  });
+  P.isFs = () => playerEl.classList.contains('tvfs');
+  P.enterFs = () => {
+    playerEl.classList.add('tvfs');
+    document.documentElement.classList.add('tvfs-on');
+    video.focus({ preventScroll: true });
+    show();
+  };
+  P.exitFs = () => {
+    playerEl.classList.remove('tvfs');
+    document.documentElement.classList.remove('tvfs-on');
+    window.scrollTo(0, 0);
+    video.focus({ preventScroll: true });
+  };
+  P.toggle = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); show(); };
+  P.seek = (dir, repeat) => {
+    const d = video.duration || 0;
+    if (!d) return;
+    // 按住不放：10 秒起步，越按越快，最多一下 2 分钟
+    const step = repeat ? Math.min(120, 10 + (P.rep = (P.rep || 0) + 1) * 5) : ((P.rep = 0), 10);
+    const base = pending !== null ? pending : video.currentTime;
+    pending = Math.max(0, Math.min(d - 3, base + dir * step));
+    show();
+    clearTimeout(seekTimer);
+    seekTimer = setTimeout(() => { video.currentTime = pending; pending = null; P.rep = 0; show(); }, 600);
+  };
+  P.osd = show;
+}
+
+function tvKey(e) {
+  const k = e.key;
+  const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[k];
+  const el = document.activeElement;
+  const P = player;
+  // 播放器全屏：所有键都归播放器
+  if (P && P.isFs && P.isFs()) {
+    if (k === 'Enter' || k === ' ' || k === 'MediaPlayPause') P.toggle();
+    else if (dir === 'left' || dir === 'right') P.seek(dir === 'left' ? -1 : 1, e.repeat);
+    else if (dir || k === 'ContextMenu') P.osd();
+    else return;
+    e.preventDefault();
+    return;
+  }
+  if (P && el === P.video) {
+    if (k === 'Enter' || k === ' ') { e.preventDefault(); P.enterFs(); if (P.video.paused) P.video.play().catch(() => {}); return; }
+    if (dir === 'left' || dir === 'right') { e.preventDefault(); P.seek(dir === 'left' ? -1 : 1, e.repeat); return; }
+  }
+  if (k === 'MediaPlayPause' && P) { e.preventDefault(); P.toggle(); return; }
+  if (!dir) return;
+  if (el && el.tagName === 'INPUT') {
+    // 输入框里左右先移光标，到头了再跳出去
+    const n = el.value.length;
+    if (dir === 'left' && el.selectionStart > 0) return;
+    if (dir === 'right' && el.selectionEnd < n) return;
+  }
+  e.preventDefault();
+  tvMove(dir);
+}
+
+// 遥控器返回键（App 壳先问这里）：全屏就退出全屏，返回 true 表示已处理
+window.tvBack = () => {
+  if (player && player.isFs && player.isFs()) { player.exitFs(); return true; }
+  return false;
+};
+
+if (TV) {
+  document.addEventListener('keydown', tvKey, true);
+  // 换页后把焦点放到第一个能点的东西上（播放页给视频，其它页给第一张卡片）；
+  // 页面还在加载时先临时放一个，等真正内容出来再挪过去
+  let want = true;
+  const settle = () => setTimeout(() => {
+    const a = document.activeElement;
+    const ok = a && a !== document.body && document.contains(a) && a.getBoundingClientRect().height;
+    if (ok && !want) return;
+    const list = focusables();
+    const first = player ? player.video : list.find((x) => x.classList.contains('card')) || list.find((x) => !x.closest('.bar') && !x.classList.contains('row-link'));
+    if (first) { want = false; tvFocus(first); } else if (!ok) tvFocus(list[0]);
+  }, 60);
+  window.addEventListener('hashchange', () => { want = true; document.activeElement?.blur?.(); });
+  new MutationObserver(settle).observe(view, { childList: true });
+  fetch('/api/tvhello').catch(() => {});
+}
+
+Promise.all([
+  api('/api/config').then((c) => Object.assign(CFG, c)).catch(() => {}),
+  hist.sync(),
+]).finally(route);

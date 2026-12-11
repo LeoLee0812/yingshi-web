@@ -1,0 +1,75 @@
+/* 电视模式（投影仪 App）：遥控器焦点、全屏播放，以及给旧版 WebView 的兼容写法 */
+
+/* 旧内核不认 color-mix / clamp / flex gap / aspect-ratio / inset，这里统一给能用的写法 */
+html.tv { --gutter: 36px; }
+html.tv .bar { background: rgba(243, 235, 219, 0.94); }
+html.tv body::before { top: 0; right: 0; bottom: 0; left: 0; }
+html.tv .w-title { font-size: 32px; }
+/* flex 的 gap 老内核不认又没法 @supports 判断：电视上统一改用 margin */
+html.tv .bar, html.tv .strip, html.tv .chips, html.tv .subbar, html.tv .w-meta, html.tv .w-head, html.tv .hist-head, html.tv .hist-item .acts { gap: 0; }
+html.tv .bar > * + * { margin-left: 22px; }
+html.tv .strip > * + * { margin-left: 16px; }
+html.tv .chips > *, html.tv .subbar > *, html.tv .w-meta > *, html.tv .hist-item .acts > * { margin: 0 8px 8px 0; }
+html.tv .grid { grid-gap: 24px 16px; }
+html.tv .eps { grid-gap: 8px; }
+@supports not (aspect-ratio: 1 / 1) {
+  html.tv .card .pic { height: 0; padding-top: 150%; }
+  html.tv .card.wide .pic { padding-top: 56.25%; }
+  html.tv .player { height: 0; padding-top: 56.25%; }
+  html.tv .player video { position: absolute; top: 0; left: 0; }
+  html.tv .card img { position: absolute; top: 0; left: 0; }
+}
+html.tv .player .msg, html.tv .pic img, html.tv .pic .noimg { top: 0; right: 0; bottom: 0; left: 0; }
+
+/* 遥控器焦点：天蓝描边 + 轻微放大，一眼看得出在哪 */
+html.tv :focus { outline: none; }
+html.tv a:focus, html.tv button:focus, html.tv input:focus {
+  outline: 4px solid var(--sky);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+html.tv .card { transition: transform 0.15s; }
+html.tv .card:focus { outline: none; transform: scale(1.08); z-index: 2; }
+html.tv .card:focus .pic { box-shadow: 0 0 0 4px var(--sky), var(--shadow); }
+html.tv .card:focus .t { color: var(--sky); }
+html.tv .strip { padding-top: 14px; padding-bottom: 14px; scroll-behavior: auto; }
+html.tv video:focus { outline: none; }
+html.tv .player:focus-within { box-shadow: 0 0 0 4px var(--sky), var(--shadow); }
+
+/* 全屏：用铺满屏幕的固定层代替浏览器全屏（WebView 里更稳） */
+html.tvfs-on, html.tvfs-on body { overflow: hidden; }
+html.tvfs-on .bar { display: none; }
+html.tv .player.tvfs {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100vw; height: 100vh;
+  padding-top: 0;
+  z-index: 100;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+}
+html.tv .player.tvfs video { background: #000; }
+/* 字幕在大屏上放大一点 */
+html.tv video::cue { font-size: 4.4vh; background: rgba(20, 14, 10, 0.55); }
+
+/* 播放信息条：按遥控器时出现，几秒后自动收起 */
+.tvosd { display: none; }
+html.tv .tvosd {
+  display: block;
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 60px 48px 30px;
+  background: linear-gradient(rgba(20, 14, 10, 0), rgba(20, 14, 10, 0.82));
+  color: #f3ebdb;
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+html.tv .tvosd.show { opacity: 1; }
+.tvosd-t { font-size: 26px; margin-bottom: 12px; }
+.tvosd-row { display: flex; align-items: center; }
+.tvosd-st { width: 40px; font-size: 22px; }
+.tvosd-bar { flex: 1; height: 6px; margin: 0 18px; border-radius: 3px; background: rgba(243, 235, 219, 0.25); overflow: hidden; }
+.tvosd-bar i { display: block; height: 100%; background: var(--sky); transform-origin: left; transform: scaleX(0); }
+.tvosd-time { font-size: 20px; font-variant-numeric: tabular-nums; }

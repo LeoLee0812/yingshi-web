@@ -4,3 +4,4 @@ node_modules/
 data/kofa_raw.json
 config/sources.json
 state/
+tv-app/out/

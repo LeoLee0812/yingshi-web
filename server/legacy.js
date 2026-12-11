@@ -1,0 +1,21 @@
+// 电视端降级脚本：用 esbuild 把 web/app.js（连同 i18n.js）打成一个 IIFE，语法降到 Chrome 61，
+// 给投影仪、电视里不更新的旧版 WebView 用。源文件改了会自动重新打包
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT } from './cache.js';
+
+const ENTRY = path.join(ROOT, 'web/app.js');
+const DEPS = [ENTRY, path.join(ROOT, 'web/i18n.js')];
+let cached = null;
+
+export async function buildLegacy() {
+  const stamp = DEPS.map((f) => fs.statSync(f).mtimeMs).join(',');
+  if (cached?.stamp === stamp) return cached.code;
+  const { build } = await import('esbuild');
+  const r = await build({
+    entryPoints: [ENTRY], bundle: true, write: false, format: 'iife', target: ['chrome61'],
+    minify: true, legalComments: 'none', charset: 'utf8',
+  });
+  cached = { stamp, code: r.outputFiles[0].text };
+  return cached.code;
+}

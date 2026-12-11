@@ -13,13 +13,20 @@ import { startAiSub, aiStatus, aiId } from './aisub.js';
 import { kofaRow, kofaGet, kofaSearch } from './kofa.js';
 import { feimaoConfig } from './feimao.js';
 import * as history from './history.js';
+import { buildLegacy } from './legacy.js';
 
 const PORT = Number(process.env.PORT || 5299);
 const HOST = process.env.HOST || '127.0.0.1';
+// 看剧学英语（中文版老友记一排、英文字幕遮挡条）：已下线，想恢复把环境变量 YS_EN_STUDY 设成 1
+const EN_STUDY = process.env.YS_EN_STUDY === '1';
+
+// 监听局域网时（HOST=0.0.0.0，给投影仪 App 用）只放行本机和内网地址
+const PRIVATE_IP = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|fe80:|f[cd][0-9a-f]{2}:)/i;
+const isPrivate = (ip) => PRIVATE_IP.test(String(ip || '').replace(/^::ffff:/, ''));
 
 const FILES = {
   '/': 'web/index.html', '/ko': 'web/index.html', '/index.html': 'web/index.html',
-  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/style.css': 'web/style.css', '/favicon.svg': 'web/favicon.svg',
+  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/style.css': 'web/style.css', '/tv.css': 'web/tv.css', '/favicon.svg': 'web/favicon.svg',
   '/vendor/hls.min.js': 'node_modules/hls.js/dist/hls.min.js',
 };
 const DIRS = {
@@ -64,7 +71,7 @@ async function friendsRow() {
 }
 
 async function home(lang) {
-  const defs = lang === 'ko' ? douban.ROWS.ko : [{ key: 'friends', kind: 'friends' }, ...douban.ROWS.zh];
+  const defs = lang === 'ko' ? douban.ROWS.ko : [...(EN_STUDY ? [{ key: 'friends', kind: 'friends' }] : []), ...douban.ROWS.zh];
   const rows = await Promise.all(defs.map(async (d) => {
     try {
       if (d.kind === 'friends') return { key: d.key, kind: 'douban', items: await friendsRow() };
@@ -107,7 +114,27 @@ async function route(req, res) {
   const p = url.pathname;
   const q = (k) => (url.searchParams.get(k) || '').trim();
 
+  // 电视 App 打开首页：换成降级脚本，再加一份电视样式
+  if (req.method === 'GET' && FILES[p] === 'web/index.html' && (/YingshiTV/.test(req.headers['user-agent'] || '') || url.searchParams.has('tv'))) {
+    const html = fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8')
+      .replace('<script type="module" src="/app.js"></script>', '<script src="/app.legacy.js"></script>')
+      .replace('<link rel="stylesheet" href="/style.css">', '<link rel="stylesheet" href="/style.css">\n  <link rel="stylesheet" href="/tv.css">');
+    res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' });
+    return res.end(html);
+  }
   if (req.method === 'GET' && FILES[p]) return file(res, FILES[p], p.startsWith('/vendor/'));
+  // 电视端（投影仪等旧版 WebView）用的降级脚本：app.js + i18n.js 打成一个文件、语法降到老内核能跑
+  if (p === '/app.legacy.js') {
+    const code = await buildLegacy();
+    res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-cache' });
+    return res.end(code);
+  }
+  if (p === '/api/config') return json(res, 200, { enStudy: EN_STUDY });
+  // 电视 App 开机报一下自己的内核版本，方便排查
+  if (p === '/api/tvhello') {
+    console.log(`[tv] ${req.socket.remoteAddress} ${req.headers['user-agent'] || ''}`);
+    return json(res, 200, { ok: true });
+  }
   for (const [pre, dir] of Object.entries(DIRS)) {
     if (p.startsWith(pre)) return file(res, dir + p.slice(pre.length).replace(/\.\.+/g, ''), true);
   }
@@ -231,10 +258,11 @@ try {
 } catch {}
 
 http.createServer((req, res) => {
+  if (!isPrivate(req.socket.remoteAddress)) { res.writeHead(403); res.end(); return; }
   route(req, res).catch((e) => {
     if (!res.headersSent) json(res, 502, { error: String(e?.message || e) });
     else res.destroy();
   });
 }).listen(PORT, HOST, () => {
-  console.log(`影视已启动：http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}   韩国版：/ko`);
+  console.log(`影视已启动：http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}   韩国版：/ko${HOST === '0.0.0.0' ? '   局域网可访问（只放行内网地址）' : ''}`);
 });
