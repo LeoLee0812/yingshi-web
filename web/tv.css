@@ -100,3 +100,77 @@ html.tv .tvosd.show { opacity: 1; }
   background: #ebdfc7; color: #3b2a1e;
   font-size: 30px;
 }
+
+/* ---------- 顶栏：电视上压扁一点；观看记录挪到首页标签里 ---------- */
+html.tv .bar { padding: 10px 36px; }
+html.tv .brand { font-size: 26px; }
+html.tv .search { max-width: 420px; }
+html.tv .search input { height: 38px; }
+html.tv #navHist { display: none; }
+html.tv main { padding: 0; }
+
+/* ---------- 分页海报墙：标签一排 + 两行海报，一屏装下 ---------- */
+.tvwall { padding: 2.2vh 36px 0; }
+.tvtabs { display: flex; white-space: nowrap; overflow: hidden; margin-bottom: 2.6vh; }
+.tvtab {
+  flex: none;
+  margin-right: 10px;
+  padding: 0 18px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 19px;
+}
+.tvtab.on { background: var(--ink); color: var(--paper); }
+html.tv .tvtab:focus { outline: none; background: var(--sky); color: #fff; }
+html.tv .tvgrid { display: grid; justify-content: space-between; }
+html.tv .tvgrid .card { flex: none; margin: 0; }
+html.tv .tvgrid .card .pic { height: var(--pic-h); padding-top: 0; }
+html.tv .tvgrid .card .t { margin-top: 6px; height: 20px; font-size: 15px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; display: block; }
+html.tv .tvgrid .empty { grid-column: 1 / -1; min-height: 40vh; }
+html.tv .tvgrid .card img, .tvgrid .card .noimg { position: absolute; top: 0; left: 0; }
+html.tv .tvgrid .card:focus { transform: scale(1.06); }
+.tvdots { display: flex; justify-content: center; margin-top: 1.4vh; height: 8px; }
+.tvdots i { width: 8px; height: 8px; margin: 0 5px; border-radius: 50%; background: var(--paper-3); }
+.tvdots i.on { background: var(--sky); }
+
+/* ---------- 播放详情页（仿影视）：左上小窗、右边片名简介、下面线路和选集各一排 ---------- */
+html.tv-watch .bar { display: none; }
+html.tv .watch {
+  max-width: none;
+  height: 100vh;
+  margin: 0;
+  padding: 4vh 36px 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 56vw 1fr;
+  grid-template-rows: auto auto 1fr auto auto;
+  grid-column-gap: 30px;
+  grid-template-areas: "player head" "player sub" "player intro" "chips chips" "eps eps";
+}
+html.tv .watch .player { grid-area: player; border-radius: 12px; }
+html.tv .watch .w-head { grid-area: head; margin-top: 0; display: block; }
+html.tv .watch .w-title { font-size: 30px; }
+html.tv .watch .w-meta { font-size: 15px; margin-top: 8px; }
+html.tv .watch .subbar { grid-area: sub; margin-top: 10px; }
+html.tv .watch .intro { grid-area: intro; margin-top: 12px; font-size: 15px; line-height: 1.7; -webkit-line-clamp: 7; align-self: start; }
+html.tv .watch .chips, html.tv .watch .eps {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 8px 4px;
+  scrollbar-width: none;
+}
+html.tv .watch .chips::-webkit-scrollbar, html.tv .watch .eps::-webkit-scrollbar { display: none; }
+html.tv .watch .chips { grid-area: chips; margin: 2.6vh 0 0; }
+html.tv .watch .eps { grid-area: eps; margin: 0.6vh 0 0; }
+html.tv .watch .chip { flex: none; height: 36px; font-size: 15px; }
+html.tv .watch .ep { flex: none; min-width: 84px; height: 42px; margin-right: 10px; font-size: 15px; }
+html.tv .watch .w-more { grid-column: 1 / -1; overflow: hidden; }
+/* 屏幕比 16:9 宽时按高度限制小窗，保证下面两排露全 */
+@media (min-aspect-ratio: 17/9) {
+  html.tv .watch { grid-template-columns: calc((100vh - 4vh - 150px) * 1.7778) 1fr; }
+}

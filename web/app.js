@@ -188,6 +188,7 @@ async function home() {
   view.innerHTML = skRows(4);
   let data;
   try { data = await api(`/api/home?lang=${LANG}`); } catch { view.innerHTML = `<div class="empty">${esc(t.loadFail)}</div>`; return; }
+  if (TV) { tvHome(data); return; }
   const parts = [];
   const h = hist.all().filter((x) => !(TV && x.kind === 'kofa')).slice(0, 20);
   if (h.length) parts.push(histRow(h.map(historyCard)));
@@ -230,7 +231,7 @@ async function search(q) {
   ];
   let html = head;
   if (cards.length) html += `<div class="grid">${cards.join('')}</div>`;
-  if (TV) d.kofa = [];
+  if (TV) { tvWall([{ key: 'q', title: t.resultsFor(q), cards }], { empty: t.noResult }); return; }
   if (d.kofa.length) html += `<section class="row"><h2>${esc(t.classics)}</h2><div class="grid wide">${d.kofa.map(kofaCard).join('')}</div></section>`;
   if (!cards.length && !d.kofa.length) html += `<div class="empty">${esc(t.noResult)}</div>`;
   view.innerHTML = html;
@@ -768,6 +769,11 @@ function histItem(h) {
   </div>`;
 }
 async function historyPage() {
+  if (TV) {
+    await hist.sync();
+    tvWall([{ key: 'history', title: t.history, cards: hist.all().filter((x) => x.kind !== 'kofa').map(historyCard) }], { empty: t.historyEmpty });
+    return;
+  }
   view.innerHTML = `<div class="hist"><div class="hist-head"><h1>${esc(t.history)}</h1></div></div>`;
   await hist.sync();
   const draw = () => {
@@ -808,6 +814,8 @@ function route() {
   window.scrollTo(0, 0);
   view.onclick = null;
   $('#navHist')?.classList.toggle('on', path === '/history');
+  document.documentElement.classList.toggle('tv-watch', TV && path === '/watch');
+  wall = null;
   if (path === '/history') return historyPage();
   if (path === '/search') return search(params.get('q') || '');
   if (path === '/watch') return watch(params);
@@ -848,8 +856,14 @@ function focusables() {
 function tvFocus(el) {
   if (!el) return;
   el.focus({ preventScroll: true });
-  const strip = el.closest('.strip');
+  if (el.closest('.tvwall') || el.closest('.bar')) { window.scrollTo(0, 0); return; }
+  const strip = el.closest('.strip, .eps, .chips');
   // 横向片条里左右移动只横着滚，换行时把这一排滚到屏幕中间
+  // 播放详情页一屏装下，只让线路 / 选集这两排自己横着滚
+  if (strip && document.documentElement.classList.contains('tv-watch')) {
+    strip.scrollLeft = el.offsetLeft - strip.clientWidth / 2 + el.offsetWidth / 2;
+    return;
+  }
   try { el.scrollIntoView({ block: 'center', inline: strip ? 'center' : 'nearest' }); } catch (e) { el.scrollIntoView(false); }
   if (el === document.querySelector('.bar *:focus')) window.scrollTo(0, 0);
 }
@@ -935,10 +949,7 @@ function tvPlayer(P, title) {
   ['timeupdate', 'durationchange'].forEach((ev) => video.addEventListener(ev, () => { if (osd.classList.contains('show')) paint(); }));
   video.addEventListener('pause', () => show());
   video.addEventListener('play', () => show(2000));
-  let autoFs = true;
-  video.addEventListener('playing', () => {
-    if (autoFs) { autoFs = false; P.enterFs(); }
-  });
+  // 跟影视一样：先在小窗里播，焦点在小窗上按 OK 才全屏
   P.isFs = () => playerEl.classList.contains('tvfs');
   P.enterFs = () => {
     playerEl.classList.add('tvfs');
@@ -965,6 +976,108 @@ function tvPlayer(P, title) {
     seekTimer = setTimeout(() => { video.currentTime = pending; pending = null; P.rep = 0; show(); }, 600);
   };
   P.osd = show;
+}
+
+// ---------- 电视：分类标签 + 分页海报墙（一屏两行，不上下滚，按到边上翻页） ----------
+// tabs: [{ key, title, cards: [html...], pending? }]
+let wall = null;
+function tvWall(tabs, opts = {}) {
+  view.innerHTML = `<div class="tvwall"><nav class="tvtabs">${tabs.map((tb, i) => `<button class="tvtab" data-i="${i}">${esc(tb.title)}</button>`).join('')}</nav>
+    <div class="tvgrid"></div><div class="tvdots"></div></div>`;
+  const grid = $('.tvgrid');
+  const W = (wall = { tabs, tab: 0, page: 0, cols: 6, rows: 2, grid, opts });
+  // 按屏幕算海报尺寸：两行正好占满剩下的高度，列数按宽度能放几张算
+  const top = grid.getBoundingClientRect().top;
+  const h = Math.max(200, innerHeight - top - 26);
+  const titleH = 26;
+  const gap = Math.round(innerHeight * 0.03);
+  const picH = Math.floor((h - gap - titleH * 2) / 2);
+  const cw = Math.floor(picH / 1.5);
+  const avail = innerWidth - 2 * 36;
+  W.cols = Math.max(3, Math.floor((avail + gap) / (cw + gap)));
+  grid.style.gridTemplateColumns = `repeat(${W.cols}, ${cw}px)`;
+  grid.style.gridRowGap = `${gap}px`;
+  grid.style.setProperty('--pic-h', `${picH}px`);
+  W.size = W.cols * W.rows;
+  W.show = (tabIdx, page, focusIdx) => {
+    W.tab = tabIdx;
+    const cards = W.tabs[tabIdx].cards || [];
+    const pages = Math.max(1, Math.ceil(cards.length / W.size));
+    W.page = Math.max(0, Math.min(page, pages - 1));
+    W.n = Math.min(W.size, cards.length - W.page * W.size);
+    document.querySelectorAll('.tvtab').forEach((b, i) => b.classList.toggle('on', i === tabIdx));
+    grid.innerHTML = cards.length ? cards.slice(W.page * W.size, (W.page + 1) * W.size).join('')
+      : W.tabs[tabIdx].pending ? skCards(W.size) : `<div class="empty">${esc(W.opts.empty || '')}</div>`;
+    $('.tvdots').innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => `<i${i === W.page ? ' class="on"' : ''}></i>`).join('') : '';
+    observeKo(grid);
+    if (focusIdx !== undefined && W.n) grid.children[Math.max(0, Math.min(focusIdx, W.n - 1))].focus({ preventScroll: true });
+  };
+  W.show(0, 0);
+  return W;
+}
+
+// 首页：观看记录 + 各个榜单做成标签
+function tvHome(data) {
+  const tabs = [];
+  const h = hist.all().filter((x) => x.kind !== 'kofa');
+  if (h.length) tabs.push({ key: 'history', title: t.history, cards: h.map(historyCard) });
+  for (const r of data.rows) {
+    if (r.kind === 'kofa') continue;
+    const title = t.rows[r.key] || r.key;
+    if (r.kind === 'anime') tabs.push({ key: r.key, title, pending: r.pending, cards: r.pending ? [] : r.items.map(anissiaCard) });
+    else tabs.push({ key: r.key, title, cards: r.items.map((it) => doubanCard(it, r.anime)) });
+  }
+  const W = tvWall(tabs);
+  const ai = tabs.findIndex((tb) => tb.pending);
+  if (ai >= 0) {
+    api('/api/anissia').then(({ items }) => {
+      if (wall !== W) return;
+      tabs[ai].pending = false;
+      tabs[ai].cards = items.map(anissiaCard);
+      if (W.tab === ai) W.show(ai, 0);
+    }).catch(() => {});
+  }
+}
+
+// 海报墙里的方向键：按位置算下一个，到边上翻页；最上一行再往上回到标签
+function wallKey(dir, el) {
+  const W = wall;
+  if (!W || !document.contains(W.grid)) return false;
+  if (el.classList.contains('tvtab')) {
+    const i = Number(el.dataset.i);
+    const tabs = document.querySelectorAll('.tvtab');
+    if (dir === 'left' || dir === 'right') {
+      const j = i + (dir === 'left' ? -1 : 1);
+      if (j >= 0 && j < tabs.length) { tabs[j].focus({ preventScroll: true }); clearTimeout(W.tabTimer); W.tabTimer = setTimeout(() => W.show(j, 0), 180); }
+      return true;
+    }
+    if (dir === 'down') { if (W.tab !== i) W.show(i, 0); if (W.n) W.grid.children[0].focus({ preventScroll: true }); return true; }
+    if (dir === 'up') { tvFocus($('#q')); return true; }
+    return true;
+  }
+  if (el.parentElement !== W.grid) return false;
+  const idx = Array.prototype.indexOf.call(W.grid.children, el);
+  const { cols, rows, n } = W;
+  const row = Math.floor(idx / cols);
+  const col = idx % cols;
+  const cards = W.tabs[W.tab].cards;
+  const hasNext = (W.page + 1) * W.size < cards.length;
+  if (dir === 'left') {
+    if (col > 0) W.grid.children[idx - 1].focus({ preventScroll: true });
+    else if (W.page > 0) W.show(W.tab, W.page - 1, row * cols + cols - 1);
+  } else if (dir === 'right') {
+    if (col < cols - 1 && idx + 1 < n) W.grid.children[idx + 1].focus({ preventScroll: true });
+    else if (hasNext) W.show(W.tab, W.page + 1, row * cols);
+  } else if (dir === 'down') {
+    if (row < rows - 1 && idx + cols < n) W.grid.children[idx + cols].focus({ preventScroll: true });
+    else if (row < rows - 1 && n > (row + 1) * cols) W.grid.children[n - 1].focus({ preventScroll: true });
+    else if (hasNext) W.show(W.tab, W.page + 1, col);
+  } else if (dir === 'up') {
+    if (row > 0) W.grid.children[idx - cols].focus({ preventScroll: true });
+    else if (W.page > 0) W.show(W.tab, W.page - 1, (rows - 1) * cols + col);
+    else document.querySelectorAll('.tvtab')[W.tab].focus({ preventScroll: true });
+  }
+  return true;
 }
 
 // 搜索：遥控器打字太难，在搜索框按 OK 弹出二维码，手机扫码打开 /remote 输入片名，电视收到后直接跳搜索
@@ -1026,6 +1139,7 @@ function tvKey(e) {
     if (dir === 'right' && el.selectionEnd < n) return;
   }
   e.preventDefault();
+  if (el && wallKey(dir, el)) return;
   tvMove(dir);
 }
 
@@ -1046,7 +1160,7 @@ if (TV) {
     const ok = a && a !== document.body && document.contains(a) && a.getBoundingClientRect().height;
     if (ok && !want) return;
     const list = focusables();
-    const first = player ? player.video : list.find((x) => x.classList.contains('card')) || list.find((x) => !x.closest('.bar') && !x.classList.contains('row-link'));
+    const first = player ? player.video : list.find((x) => x.classList.contains('card')) || list.find((x) => !x.closest('.bar') && !x.classList.contains('row-link') && !x.classList.contains('tvtab')) || list.find((x) => x.classList.contains('tvtab'));
     if (first) { want = false; tvFocus(first); } else if (!ok) tvFocus(list[0]);
   }, 60);
   window.addEventListener('hashchange', () => { want = true; document.activeElement?.blur?.(); });
