@@ -129,7 +129,7 @@ function koMeta(s) {
 // ---------- 卡片 ----------
 function card({ href, cover, title, rate, tag, prog, wide, db }) {
   return `<a class="card${wide ? ' wide' : ''}" href="${esc(href)}"${db ? ` data-db="${esc(db)}"` : ''}>
-    <div class="pic"><span class="noimg">${esc(title)}</span>${cover ? `<img loading="lazy" decoding="async" src="${esc(img(cover))}" alt="" onerror="this.remove()">` : ''}${rate ? `<span class="rate">${esc(Number(rate).toFixed(1))}</span>` : ''}${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${prog ? `<span class="prog"><i style="width:${Math.round(Math.min(1, prog) * 100)}%"></i></span>` : ''}</div>
+    <div class="pic"><span class="noimg">${esc(title)}</span>${cover ? `<img loading="lazy" decoding="async" ${TV ? 'data-src' : 'src'}="${esc(img(cover))}" alt="" onerror="this.remove()">` : ''}${rate ? `<span class="rate">${esc(Number(rate).toFixed(1))}</span>` : ''}${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${prog ? `<span class="prog"><i style="width:${Math.round(Math.min(1, prog) * 100)}%"></i></span>` : ''}</div>
     <div class="t">${esc(title)}</div></a>`;
 }
 const doubanCard = (it, anime) => card({
@@ -410,6 +410,7 @@ async function watch(params) {
     clearTimeout(P.stallTimer);
     tried.add(oi);
     const next = opts.findIndex((_, i) => !tried.has(i));
+    if (TV) fetch(`/api/tvlog?m=${encodeURIComponent(`fallback line=${opts[oi].label} rs=${video.readyState} err=${video.error ? video.error.code : ''}`)}`).catch(() => {});
     if (next < 0) { msg.textContent = t.allFailed; return; }
     toast(t.switched(opts[next].label));
     load(next, Math.min(ep, opts[next].eps.length - 1), video.currentTime || startAt);
@@ -756,7 +757,7 @@ function histItem(h) {
   const main = done && nextHref ? `<a class="chip on" href="${esc(nextHref)}">${esc(t.nextEp)}</a>`
     : `<a class="chip on" href="${esc(h.href)}">${esc(t.resume)}</a>${nextHref ? `<a class="chip" href="${esc(nextHref)}">${esc(t.nextEp)}</a>` : ''}`;
   return `<div class="hist-item${h.kind === 'kofa' ? ' wide' : ''}">
-    <a class="pic" href="${esc(h.href)}" tabindex="-1">${h.pic ? `<img src="${esc(img(h.pic))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</a>
+    <a class="pic" href="${esc(h.href)}" tabindex="-1">${h.pic ? `<img ${TV ? 'data-src' : 'src'}="${esc(img(h.pic))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</a>
     <div class="info">
       <a class="t" href="${esc(h.href)}">${esc(title)}</a>
       <div class="m">${esc([where, ago(h.at)].filter(Boolean).join(' · '))}</div>
@@ -966,10 +967,42 @@ function tvPlayer(P, title) {
   P.osd = show;
 }
 
+// 搜索：遥控器打字太难，在搜索框按 OK 弹出二维码，手机扫码打开 /remote 输入片名，电视收到后直接跳搜索
+let qrEl = null;
+let kbOnce = false;
+function qrOpen() {
+  if (!qrEl) {
+    qrEl = document.createElement('div');
+    qrEl.className = 'tvqr';
+    qrEl.innerHTML = `<img alt="" src="/api/qr?u=${encodeURIComponent(`${location.origin}/remote`)}"><button class="tvqr-kb" aria-label="keyboard">⌨</button>`;
+    document.body.append(qrEl);
+    $('.tvqr-kb', qrEl).addEventListener('click', () => { qrClose(); kbOnce = true; tvFocus($('#q')); });
+  }
+  qrEl.hidden = false;
+  $('.tvqr-kb', qrEl).focus({ preventScroll: true });
+}
+function qrClose() {
+  if (!qrEl || qrEl.hidden) return false;
+  qrEl.hidden = true;
+  tvFocus($('#q'));
+  return true;
+}
+
 function tvKey(e) {
-  const k = e.key;
+  // 老内核遥控器 OK 键有时 key 是 Unidentified，按 keyCode 补上
+  const k = !e.key || e.key === 'Unidentified' ? ({ 13: 'Enter', 23: 'Enter', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' }[e.keyCode] || e.key) : e.key;
   const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[k];
   const el = document.activeElement;
+  if (qrEl && !qrEl.hidden) {
+    if (k !== 'Enter') { e.preventDefault(); $('.tvqr-kb', qrEl).focus({ preventScroll: true }); }
+    return;
+  }
+  if (el && el.id === 'q' && k === 'Enter' && !el.value.trim()) {
+    if (kbOnce) { kbOnce = false; return; }
+    e.preventDefault();
+    qrOpen();
+    return;
+  }
   const P = player;
   // 播放器全屏：所有键都归播放器
   if (P && P.isFs && P.isFs()) {
@@ -998,6 +1031,7 @@ function tvKey(e) {
 
 // 遥控器返回键（App 壳先问这里）：全屏就退出全屏，返回 true 表示已处理
 window.tvBack = () => {
+  if (qrClose()) return true;
   if (player && player.isFs && player.isFs()) { player.exitFs(); return true; }
   return false;
 };
@@ -1016,8 +1050,30 @@ if (TV) {
     if (first) { want = false; tvFocus(first); } else if (!ok) tvFocus(list[0]);
   }, 60);
   window.addEventListener('hashchange', () => { want = true; document.activeElement?.blur?.(); });
-  new MutationObserver(settle).observe(view, { childList: true });
+  // 旧内核不认 loading="lazy"：自己用 IntersectionObserver 只加载屏幕附近的海报，省得一次解码一两百张
+  const imgIo = new IntersectionObserver((ents) => {
+    for (const en of ents) {
+      if (!en.isIntersecting) continue;
+      imgIo.unobserve(en.target);
+      en.target.src = en.target.getAttribute('data-src');
+      en.target.removeAttribute('data-src');
+    }
+  }, { rootMargin: '300px 600px' });
+  const lazyImgs = () => view.querySelectorAll('img[data-src]').forEach((im) => imgIo.observe(im));
+  new MutationObserver(() => { settle(); lazyImgs(); }).observe(view, { childList: true, subtree: true });
   fetch('/api/tvhello').catch(() => {});
+  // 手机发来的片名：直接跳到搜索结果
+  if (window.EventSource) {
+    const es = new EventSource('/api/remote/events');
+    es.onmessage = (ev) => {
+      let m = null;
+      try { m = JSON.parse(ev.data); } catch (err) { return; }
+      if (!m || !m.q) return;
+      if (qrEl) qrEl.hidden = true;
+      if (player && player.isFs && player.isFs()) player.exitFs();
+      location.hash = `#/search?q=${encodeURIComponent(m.q)}`;
+    };
+  }
 }
 
 Promise.all([

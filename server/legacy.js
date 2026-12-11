@@ -19,3 +19,13 @@ export async function buildLegacy() {
   cached = { stamp, code: r.outputFiles[0].text };
   return cached.code;
 }
+
+// hls.js 播放库同样降到 Chrome 61（投影仪实测内核是 Chrome 66，原版里有它不认的新语法）
+let hlsCached = null;
+export async function buildLegacyHls() {
+  if (hlsCached) return hlsCached;
+  const { transform } = await import('esbuild');
+  const src = fs.readFileSync(path.join(ROOT, 'node_modules/hls.js/dist/hls.min.js'), 'utf8');
+  hlsCached = (await transform(src, { target: 'chrome61', minify: true, legalComments: 'none' })).code;
+  return hlsCached;
+}

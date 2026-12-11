@@ -1,5 +1,12 @@
 /* 电视模式（投影仪 App）：遥控器焦点、全屏播放，以及给旧版 WebView 的兼容写法 */
 
+/* 投影仪处理器弱：去掉全屏噪点纹理、网页字体、过渡动画，海报不加阴影动画 */
+html.tv { --font: 'Noto Sans CJK KR', 'Noto Sans CJK SC', sans-serif; }
+html.tv body::before { display: none; }
+html.tv *, html.tv *::before, html.tv *::after { transition: none !important; }
+html.tv .card:hover .pic { transform: none; box-shadow: none; }
+html.tv .card .pic { box-shadow: none; }
+
 /* 旧内核不认 color-mix / clamp / flex gap / aspect-ratio / inset，这里统一给能用的写法 */
 html.tv { --gutter: 36px; }
 html.tv .bar { background: rgba(243, 235, 219, 0.94); }
@@ -28,7 +35,6 @@ html.tv a:focus, html.tv button:focus, html.tv input:focus {
   outline-offset: 3px;
   border-radius: 10px;
 }
-html.tv .card { transition: transform 0.15s; }
 html.tv .card:focus { outline: none; transform: scale(1.08); z-index: 2; }
 html.tv .card:focus .pic { box-shadow: 0 0 0 4px var(--sky), var(--shadow); }
 html.tv .card:focus .t { color: var(--sky); }
@@ -73,3 +79,24 @@ html.tv .tvosd.show { opacity: 1; }
 .tvosd-bar { flex: 1; height: 6px; margin: 0 18px; border-radius: 3px; background: rgba(243, 235, 219, 0.25); overflow: hidden; }
 .tvosd-bar i { display: block; height: 100%; background: var(--sky); transform-origin: left; transform: scaleX(0); }
 .tvosd-time { font-size: 20px; font-variant-numeric: tabular-nums; }
+
+/* 扫码搜片弹层：屏幕中间一张大二维码，下面一个键盘按钮（不想扫码时用遥控器输入） */
+.tvqr {
+  position: fixed;
+  top: 0; right: 0; bottom: 0; left: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(243, 235, 219, 0.97);
+}
+.tvqr[hidden] { display: none; }
+.tvqr img { width: 46vh; height: 46vh; border-radius: 18px; }
+.tvqr-kb {
+  margin-top: 5vh;
+  width: 88px; height: 60px;
+  border: 0; border-radius: 14px;
+  background: #ebdfc7; color: #3b2a1e;
+  font-size: 30px;
+}

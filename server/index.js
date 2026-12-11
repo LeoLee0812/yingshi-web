@@ -13,7 +13,8 @@ import { startAiSub, aiStatus, aiId } from './aisub.js';
 import { kofaRow, kofaGet, kofaSearch } from './kofa.js';
 import { feimaoConfig } from './feimao.js';
 import * as history from './history.js';
-import { buildLegacy } from './legacy.js';
+import { buildLegacy, buildLegacyHls } from './legacy.js';
+import * as remote from './remote.js';
 
 const PORT = Number(process.env.PORT || 5299);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -26,7 +27,7 @@ const isPrivate = (ip) => PRIVATE_IP.test(String(ip || '').replace(/^::ffff:/, '
 
 const FILES = {
   '/': 'web/index.html', '/ko': 'web/index.html', '/index.html': 'web/index.html',
-  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/style.css': 'web/style.css', '/tv.css': 'web/tv.css', '/favicon.svg': 'web/favicon.svg',
+  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/style.css': 'web/style.css', '/tv.css': 'web/tv.css', '/remote': 'web/remote.html', '/favicon.svg': 'web/favicon.svg',
   '/vendor/hls.min.js': 'node_modules/hls.js/dist/hls.min.js',
 };
 const DIRS = {
@@ -117,7 +118,11 @@ async function route(req, res) {
   // 电视 App 打开首页：换成降级脚本，再加一份电视样式
   if (req.method === 'GET' && FILES[p] === 'web/index.html' && (/YingshiTV/.test(req.headers['user-agent'] || '') || url.searchParams.has('tv'))) {
     const html = fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8')
+      // 电视上看不到控制台：脚本报错发回服务端日志
+      .replace('<script src="/vendor/hls.min.js"></script>', '<script>window.onerror=function(m,s,l,c){new Image().src="/api/tvlog?m="+encodeURIComponent(m+" @"+s+":"+l+":"+c)}</script>\n  <script src="/hls.legacy.js"></script>')
       .replace('<script type="module" src="/app.js"></script>', '<script src="/app.legacy.js"></script>')
+      // 电视上不加载网页字体（太大、渲染慢），用系统自带的思源黑体
+      .replace(/\s*<link rel="stylesheet" href="\/vendor\/[^"]+">/g, '')
       .replace('<link rel="stylesheet" href="/style.css">', '<link rel="stylesheet" href="/style.css">\n  <link rel="stylesheet" href="/tv.css">');
     res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' });
     return res.end(html);
@@ -129,8 +134,29 @@ async function route(req, res) {
     res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-cache' });
     return res.end(code);
   }
+  if (p === '/hls.legacy.js') {
+    res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'public, max-age=86400' });
+    return res.end(await buildLegacyHls());
+  }
   if (p === '/api/config') return json(res, 200, { enStudy: EN_STUDY });
   // 电视 App 开机报一下自己的内核版本，方便排查
+  // 手机扫码输入片名 → 推给电视
+  if (p === '/api/remote/events') return remote.events(req, res);
+  if (p === '/api/remote' && req.method === 'POST') {
+    const b = await body(req);
+    const s = String(b.q || '').trim().slice(0, 100);
+    if (!s) return json(res, 400, { error: 'empty' });
+    return json(res, 200, { tv: remote.send({ q: s }) });
+  }
+  if (p === '/api/qr') {
+    res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' });
+    return res.end(await remote.qrSvg(q('u').slice(0, 300)));
+  }
+  if (p === '/api/tvlog') {
+    console.log(`[tv-err] ${req.socket.remoteAddress} ${q('m').slice(0, 500)}`);
+    res.writeHead(204);
+    return res.end();
+  }
   if (p === '/api/tvhello') {
     console.log(`[tv] ${req.socket.remoteAddress} ${req.headers['user-agent'] || ''}`);
     return json(res, 200, { ok: true });

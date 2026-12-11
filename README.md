@@ -47,6 +47,8 @@ HOST=0.0.0.0 bash scripts/install-launchd.sh   # 服务改成局域网可访问�
 bash tv-app/build.sh                            # 不用 Gradle，产物 tv-app/out/yingshi-tv.apk
 ```
 
+搜片不用遥控器打字：在搜索框按 OK 会弹出二维码，手机（连同一个网络）扫码打开 `/remote` 输入片名，电视直接跳到搜索结果；手机页面开着可以一直用。弹层里的 ⌨ 按钮可以改回遥控器输入。
+
 装到电视：`adb install`，或者电视上有沙发管家的话，浏览器打开 `http://电视IP:8899` 把 APK 拖进去。看片时 Mac 要开着，并且和电视在同一个网络。遥控器菜单键可以重新找 Mac。
 
 ## 网络说明
