@@ -15,6 +15,9 @@ import { feimaoConfig } from './feimao.js';
 import * as history from './history.js';
 import { buildLegacy, buildLegacyHls } from './legacy.js';
 import * as remote from './remote.js';
+import * as voice from './voice.js';
+
+voice.onVoice(remote.toTv);
 
 const PORT = Number(process.env.PORT || 5299);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -141,16 +144,28 @@ async function route(req, res) {
   if (p === '/api/config') return json(res, 200, { enStudy: EN_STUDY });
   // 电视 App 开机报一下自己的内核版本，方便排查
   // 手机扫码输入片名 → 推给电视
-  if (p === '/api/remote/events') return remote.events(req, res);
+  if (p === '/api/remote/events') return remote.events(req, res, q('role'));
   if (p === '/api/remote' && req.method === 'POST') {
     const b = await body(req);
     const s = String(b.q || '').trim().slice(0, 100);
     if (!s) return json(res, 400, { error: 'empty' });
-    return json(res, 200, { tv: remote.send({ q: s }) });
+    return json(res, 200, { tv: remote.input(s) });
   }
-  if (p === '/api/qr') {
-    res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' });
-    return res.end(await remote.qrSvg(q('u').slice(0, 300)));
+  // 喊片名搜索：电视按 OK 开始收音，再按 OK 提前结束，返回 / 移走焦点取消
+  if (p === '/api/voice/start' && req.method === 'POST') return json(res, 200, await voice.start());
+  if (p === '/api/voice/stop' && req.method === 'POST') { voice.stop(); return json(res, 200, { ok: true }); }
+  if (p === '/api/voice/cancel' && req.method === 'POST') { voice.cancel(); return json(res, 200, { ok: true }); }
+  // 投影仪 App 启动时报上来的设备信息和已装应用；Mac 上 scripts/tv.sh 从这里拿投影仪地址
+  if (p === '/api/tv/hello' && req.method === 'POST') {
+    const b = await body(req);
+    const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+    fs.mkdirSync(path.join(ROOT, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(ROOT, 'state/tv.json'), JSON.stringify({ ...b, ip, at: Date.now() }, null, 2));
+    console.log(`[tv] 助手上线 ${ip}:${b.agent || ''} ${b.model || ''} 应用 ${(b.apps || []).length} 个`);
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/tv') {
+    try { return json(res, 200, JSON.parse(fs.readFileSync(path.join(ROOT, 'state/tv.json'), 'utf8'))); } catch { return json(res, 404, { error: 'no tv yet' }); }
   }
   if (p === '/api/tvlog') {
     console.log(`[tv-err] ${req.socket.remoteAddress} ${q('m').slice(0, 500)}`);

@@ -3,6 +3,7 @@ package site.leolee.yingshi;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -55,6 +56,7 @@ public class MainActivity extends Activity {
     private volatile boolean scanning = false;
     private String base = null;
     private long lastBack = 0;
+    private Agent agent;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -104,6 +106,8 @@ public class MainActivity extends Activity {
         root.addView(status, new FrameLayout.LayoutParams(-1, -1));
 
         setContentView(root);
+        agent = new Agent(this);
+        agent.start();
         find();
     }
 
@@ -152,10 +156,36 @@ public class MainActivity extends Activity {
 
     private void open(String h) {
         base = h;
+        agent.allow(Uri.parse(h).getHost());
+        hello(h);
         status.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
         web.loadUrl(h + PAGE);
         web.requestFocus();
+    }
+
+    /** 把设备信息和已装应用列表报给 Mac（影视站记下投影仪地址，Mac 上的 tv.sh 就能找到它） */
+    private void hello(final String b) {
+        new Thread(new Runnable() {
+            public void run() {
+                HttpURLConnection c = null;
+                try {
+                    org.json.JSONObject o = agent.info();
+                    o.put("apps", agent.apps());
+                    byte[] body = o.toString().getBytes("UTF-8");
+                    c = (HttpURLConnection) new URL(b + "/api/tv/hello").openConnection();
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setConnectTimeout(3000);
+                    c.setRequestProperty("Content-Type", "application/json");
+                    c.getOutputStream().write(body);
+                    c.getResponseCode();
+                } catch (Exception ignored) {
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+            }
+        }).start();
     }
 
     /** 访问 /api/status，返回里有 sources 字段才算是影视站 */
@@ -263,7 +293,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int req, int code, android.content.Intent data) {
+        super.onActivityResult(req, code, data);
+        if (req == Agent.REQ_CAPTURE) agent.onCaptureResult(code, data);
+    }
+
+    @Override
     protected void onDestroy() {
+        if (agent != null) agent.stop();
         if (web != null) web.destroy();
         super.onDestroy();
     }

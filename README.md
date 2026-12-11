@@ -47,7 +47,11 @@ HOST=0.0.0.0 bash scripts/install-launchd.sh   # 服务改成局域网可访问�
 bash tv-app/build.sh                            # 不用 Gradle，产物 tv-app/out/yingshi-tv.apk
 ```
 
-搜片不用遥控器打字：在搜索框按 OK 会弹出二维码，手机（连同一个网络）扫码打开 `/remote` 输入片名，电视直接跳到搜索结果；手机页面开着可以一直用。弹层里的 ⌨ 按钮可以改回遥控器输入。
+手机浏览器打开 `http://Mac的IP:5299/remote` 也能输入片名推给电视。前端代码改了投影仪会自动刷新（全屏看片时等退出再刷）。
+
+投影仪助手：App 开着时在投影仪上开 9988 端口（只认这台 Mac），`bash scripts/tv.sh apps|install x.apk|open 包名|shot` 可以看已装应用、推 APK、打开 App、截屏。装 App 仍要在电视上点确认。
+
+喊片名搜索：搜索框按 OK，Mac 麦克风收音、本地 whisper 识别后填进搜索框，再按 OK 搜。录音由 `mac-mic/` 编出的小应用代劳（launchd 拉起的 node 拿不到麦克风权限），第一次要在 Mac 上点「允许」。
 
 装到电视：`adb install`，或者电视上有沙发管家的话，浏览器打开 `http://电视IP:8899` 把 APK 拖进去。看片时 Mac 要开着，并且和电视在同一个网络。遥控器菜单键可以重新找 Mac。
 

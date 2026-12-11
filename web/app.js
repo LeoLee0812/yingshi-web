@@ -1080,25 +1080,50 @@ function wallKey(dir, el) {
   return true;
 }
 
-// 搜索：遥控器打字太难，在搜索框按 OK 弹出二维码，手机扫码打开 /remote 输入片名，电视收到后直接跳搜索
-let qrEl = null;
-let kbOnce = false;
-function qrOpen() {
-  if (!qrEl) {
-    qrEl = document.createElement('div');
-    qrEl.className = 'tvqr';
-    qrEl.innerHTML = `<img alt="" src="/api/qr?u=${encodeURIComponent(`${location.origin}/remote`)}"><button class="tvqr-kb" aria-label="keyboard">⌨</button>`;
-    document.body.append(qrEl);
-    $('.tvqr-kb', qrEl).addEventListener('click', () => { qrClose(); kbOnce = true; tvFocus($('#q')); });
-  }
-  qrEl.hidden = false;
-  $('.tvqr-kb', qrEl).focus({ preventScroll: true });
+// 搜索：喊片名。搜索框上按 OK → Mac 麦克风收音（说完停顿自动结束）→ 识别出的字填进搜索框 → 再按 OK 搜索
+// 收音时按 OK 提前结束并直接搜；返回键或移走焦点取消。语音不好使时在搜索框连按两次 OK 用投影仪自带输入法
+const vo = { state: 'idle', go: false, failAt: 0 };
+const vpost = (act) => fetch(`/api/voice/${act}`, { method: 'POST' }).catch(() => {});
+function voiceUi() {
+  const q = $('#q');
+  const bar = $('#search');
+  bar.classList.toggle('listening', vo.state === 'listening');
+  bar.classList.toggle('thinking', vo.state === 'thinking');
+  if (vo.state === 'listening') { q.value = ''; q.placeholder = '🎙 …'; }
+  else if (vo.state === 'thinking') q.placeholder = '…';
+  else q.placeholder = t.search;
 }
-function qrClose() {
-  if (!qrEl || qrEl.hidden) return false;
-  qrEl.hidden = true;
-  tvFocus($('#q'));
+function voiceStart() {
+  vo.state = 'listening';
+  vo.go = false;
+  voiceUi();
+  vpost('start');
+}
+function voiceCancel() {
+  if (vo.state === 'idle') return false;
+  vo.state = 'idle';
+  voiceUi();
+  vpost('cancel');
   return true;
+}
+function voiceMsg(m) {
+  const q = $('#q');
+  if (m.voice === 'listening' && vo.state === 'idle') { vo.state = 'listening'; voiceUi(); }
+  else if (m.voice === 'thinking') { vo.state = 'thinking'; voiceUi(); }
+  else if (m.voice === 'done') {
+    const go = vo.go;
+    vo.state = 'idle';
+    voiceUi();
+    if (!m.text) { toast('没听清 · 잘 못 들었어요'); return; }
+    q.value = m.text;
+    if (document.activeElement !== q) tvFocus(q);
+    if (go) $('#search').dispatchEvent(new Event('submit', { cancelable: true }));
+  } else if (m.voice === 'error') {
+    vo.state = 'idle';
+    vo.failAt = Date.now();
+    voiceUi();
+    toast(m.reason === 'mic' ? 'Mac 麦克风打不开 · 마이크 오류' : '识别失败 · 인식 실패');
+  } else if (m.voice === 'off') { vo.state = 'idle'; voiceUi(); }
 }
 
 function tvKey(e) {
@@ -1106,16 +1131,17 @@ function tvKey(e) {
   const k = !e.key || e.key === 'Unidentified' ? ({ 13: 'Enter', 23: 'Enter', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' }[e.keyCode] || e.key) : e.key;
   const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[k];
   const el = document.activeElement;
-  if (qrEl && !qrEl.hidden) {
-    if (k !== 'Enter') { e.preventDefault(); $('.tvqr-kb', qrEl).focus({ preventScroll: true }); }
-    return;
-  }
-  if (el && el.id === 'q' && k === 'Enter' && !el.value.trim()) {
-    if (kbOnce) { kbOnce = false; return; }
+  if (el && el.id === 'q' && k === 'Enter') {
+    if (vo.state === 'listening') { e.preventDefault(); vo.go = true; vpost('stop'); return; }
+    if (vo.state === 'thinking') { e.preventDefault(); vo.go = true; return; }
+    if (el.value.trim()) return; // 有字：照常提交搜索
+    // 空框：开始喊；刚失败过（3 秒内）再按就交给投影仪自带输入法
+    if (Date.now() - vo.failAt < 3000) return;
     e.preventDefault();
-    qrOpen();
+    voiceStart();
     return;
   }
+  if (el && el.id === 'q' && dir && vo.state !== 'idle') voiceCancel();
   const P = player;
   // 播放器全屏：所有键都归播放器
   if (P && P.isFs && P.isFs()) {
@@ -1145,7 +1171,7 @@ function tvKey(e) {
 
 // 遥控器返回键（App 壳先问这里）：全屏就退出全屏，返回 true 表示已处理
 window.tvBack = () => {
-  if (qrClose()) return true;
+  if (voiceCancel()) return true;
   if (player && player.isFs && player.isFs()) { player.exitFs(); return true; }
   return false;
 };
@@ -1178,14 +1204,25 @@ if (TV) {
   fetch('/api/tvhello').catch(() => {});
   // 手机发来的片名：直接跳到搜索结果
   if (window.EventSource) {
-    const es = new EventSource('/api/remote/events');
+    const es = new EventSource('/api/remote/events?role=tv');
+    let ver = null;
+    let reloadLater = false;
+    // Mac 上前端代码改了：没在全屏看片就直接刷新，在看就等退出全屏
+    const maybeReload = () => {
+      if (!reloadLater) return;
+      if (player && player.isFs && player.isFs()) { setTimeout(maybeReload, 3000); return; }
+      location.reload();
+    };
     es.onmessage = (ev) => {
       let m = null;
       try { m = JSON.parse(ev.data); } catch (err) { return; }
-      if (!m || !m.q) return;
-      if (qrEl) qrEl.hidden = true;
-      if (player && player.isFs && player.isFs()) player.exitFs();
-      location.hash = `#/search?q=${encodeURIComponent(m.q)}`;
+      if (!m) return;
+      if (m.v) { if (ver === null) ver = m.v; else if (m.v !== ver) { reloadLater = true; maybeReload(); } return; }
+      if (m.voice) { voiceMsg(m); return; }
+      if (m.q) {
+        if (player && player.isFs && player.isFs()) player.exitFs();
+        location.hash = `#/search?q=${encodeURIComponent(m.q)}`;
+      }
     };
   }
 }

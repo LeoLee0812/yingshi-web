@@ -16,7 +16,6 @@
     "esbuild": "^0.25.12",
     "hls.js": "^1.7.4",
     "lxgw-wenkai-screen-webfont": "^1.7.0",
-    "qrcode": "^1.5.4",
     "undici": "^7.30.5"
   }
 }
