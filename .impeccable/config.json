@@ -11,6 +11,22 @@
         ],
         "createdAt": "2026-12-11T13:19:59.915Z",
         "reason": "用户全局偏好明确规定页面用米黄宣纸色底，且与影视站现有设计系统一致"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "web/app.js"
+        ],
+        "createdAt": "2026-12-14T14:07:04.147Z"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "web/start.html"
+        ],
+        "createdAt": "2026-12-14T16:54:05.013Z"
       }
     ]
   }

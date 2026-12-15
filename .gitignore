@@ -6,3 +6,9 @@ config/sources.json
 state/
 tv-app/out/
 mac-mic/out/
+tv-ime/out/
+tv-clean/out/
+tv-switch/out/
+tv-korean/out/
+tv-korean/orig/
+__pycache__/

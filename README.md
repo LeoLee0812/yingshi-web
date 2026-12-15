@@ -42,6 +42,24 @@ bash scripts/film.sh                        # 确保服务在跑并打开浏览�
 
 `tv-app/` 是一个很薄的安卓电视壳：开机自动在局域网里扫 5299 端口找到这台 Mac，打开韩国版，网页切到遥控器操作的电视模式（方向键找焦点、选片自动全屏、OK 暂停、左右快退快进按住加速、返回键退出全屏）。旧版 WebView 会拿到降级打包的脚本（`/app.legacy.js`）和 `web/tv.css`。
 
+`tv-ime/` 是投影仪的韩语键盘 + 语言切换 + 按键守护，三件事放一个 App 里省内存：
+
+- **韩语键盘**：两벌식，方向键选字母、OK 输入，双辅音单独一行。键盘开着时按住遥控器语音键说话、松开出字（遥控器只有按住语音键才送声音），声音发给局域网里的电脑用本地 whisper 识别，出字后自动按回车
+- **语言**：每次开机弹一次「한국어 / 中文」，桌面图标也能随时打开；系统语言和默认输入法一起换，影视 App 跟着系统语言进韩国版或中文版
+- **按键守护**（无障碍服务）：「全部应用」键一键切换韩语键盘 / 中文输入法；主页键直接回 Aerial 桌面，不经过固件自带桌面；无操作到点启动系统里选的屏保（固件只喊自带的那个），接 HDMI 或有声音时不启动
+
+`bash tv-ime/build.sh` 会先跑组字和断句测试再打包。电脑上执行一次 `bash tv-ime/server/install.sh`（语音识别服务，端口 5297，和影视站分开跑）。投影仪上首次安装后执行：
+
+```bash
+P=site.leolee.hangul
+adb shell ime enable $P/.HangulIme
+for x in WRITE_SECURE_SETTINGS CHANGE_CONFIGURATION RECORD_AUDIO; do adb shell pm grant $P android.permission.$x; done
+adb shell appops set $P WRITE_SETTINGS allow
+adb shell settings put secure voice_recognition_service $P/.VoiceService
+# 已有别的无障碍服务时用冒号接在后面，别覆盖掉
+adb shell settings put secure enabled_accessibility_services app.orchard.tv/app.orchard.tv.guard.HomeGuardService:$P/$P.KeyGuard
+```
+
 ```bash
 HOST=0.0.0.0 bash scripts/install-launchd.sh   # 服务改成局域网可访问（只放行内网地址）
 bash tv-app/build.sh                            # 不用 Gradle，产物 tv-app/out/yingshi-tv.apk
@@ -50,6 +68,14 @@ bash tv-app/build.sh                            # 不用 Gradle，产物 tv-app/
 手机浏览器打开 `http://Mac的IP:5299/remote` 也能输入片名推给电视。前端代码改了投影仪会自动刷新（全屏看片时等退出再刷）。
 
 投影仪助手：App 开着时在投影仪上开 9988 端口（只认这台 Mac），`bash scripts/tv.sh apps|install x.apk|open 包名|shot` 可以看已装应用、推 APK、打开 App、截屏。装 App 仍要在电视上点确认。
+
+系统界面韩语化（`tv-korean/`）：固件只带中英文，第三方资源覆盖包又要厂家签名，所以把译文（`words/包名.txt`）直接灌进 APK 的 `resources.arsc`，开机后用 bind mount 临时盖在原文件上，重启即还原，不改系统分区；原文件指纹对不上（升级过）就跳过。需要 userdebug 固件的 root。先用 `adb pull` 把原版 APK 放到 `tv-korean/orig/包名.apk`，再 `python3 tv-korean/build.py && bash tv-korean/install.sh`。以后每次开机由按键守护叫 `tv-clean/`（一键清理，自带本机 ADB 通道）去执行。
+
+贴图壁纸（`tv-stickers/` + `tv-clean/` 的 `Stickers.java`）：`~/Pictures/投影仪贴图/` 下「照片」做成五种相框，「吉伊卡哇」自动抠图加白边（文件名带「卡片」的做成相框），由 `sync.py` 推到投影仪图库；`bash tv-stickers/install.sh` 让它盯着文件夹自动同步。选图、摆放、传给 Aerial 桌面都在投影仪上做：底图每天一张（12 月 1 到 26 日用图库里的圣诞图，平时用必应），4 张照片 + 2 张吉伊卡哇半小时换一轮，抽完一遍才重新洗。
+
+相册：`~/Pictures/我们的相册/` 里有照片时，`/love/album` 提供给影视里的相册页，只认本机和投影仪的地址；目录可用环境变量 `YS_ALBUM` 改。
+
+私人主题：本机有 `web/love/` 目录（`love.js`、`love.css`）时首页自动挂上，没有就是默认白底；该目录不进仓库。
 
 喊片名搜索：搜索框按 OK，Mac 麦克风收音、本地 whisper 识别后填进搜索框，再按 OK 搜。录音由 `mac-mic/` 编出的小应用代劳（launchd 拉起的 node 拿不到麦克风权限），第一次要在 Mac 上点「允许」。
 
