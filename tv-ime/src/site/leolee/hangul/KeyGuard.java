@@ -98,7 +98,7 @@ public class KeyGuard extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         String pkg = String.valueOf(e.getPackageName());
-        // 清理提示、侧边设置栏、自己的提示这类小窗盖在桌面上时，装饰不用撤
+        // 清理提示、自己的提示这类小窗盖在桌面上时，装饰不用撤
         if (festive != null) { if (Lang.HOME.equals(pkg)) festive.show(); else if (!SMALL.contains(pkg)) festive.hide(); }
         String was = front;
         front = String.valueOf(e.getPackageName());
@@ -128,7 +128,7 @@ public class KeyGuard extends AccessibilityService {
     };
 
     private static final java.util.Set<String> SMALL = new java.util.HashSet<>(java.util.Arrays.asList(
-            "site.leolee.clean", "site.leolee.hangul", "cn.formovie.fengos.settings", "com.android.systemui"));
+            "site.leolee.clean", "site.leolee.hangul", "com.android.systemui"));
 
     private final Runnable wallpaper = new Runnable() {
         @Override public void run() {
