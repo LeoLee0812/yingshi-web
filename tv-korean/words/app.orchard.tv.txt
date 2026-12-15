@@ -1,0 +1,284 @@
+a11y_delete|지우기
+cc_about|Aerial 정보
+cc_about_latest|최신 버전
+cc_about_update|소프트웨어 업데이트
+cc_about_version|버전 %1$s
+cc_boot|TV를 켤 때
+cc_brightness|밝기
+cc_brightness_in_settings|화면 설정
+cc_elders_back|어르신 모드로 돌아가기
+cc_elders_leave|어르신 모드 나가기
+cc_home_default|Aerial이 홈 화면입니다
+cc_home_guarded|홈 지킴이가 켜져 있습니다
+cc_home_not_default|기본 홈 화면이 아닙니다
+cc_inputs|입력 소스
+cc_inputs_boot|TV를 켤 때 (하나)
+cc_inputs_boot_hint|TV를 켜거나 깨울 때 이 입력으로 전환합니다. 홈 버튼은 그대로 Aerial로 돌아옵니다. 앱으로 시작하려면 홈에서 앱을 길게 누르고 ‘TV를 켤 때 열기’를 고르세요.
+cc_inputs_boot_none|없음, Aerial 유지
+cc_inputs_cec|기기가 켜지면 전환
+cc_inputs_cec_hint|게임기나 셋톱박스가 HDMI-CEC로 켜지면 그 입력으로 자동 전환합니다. TV에 따라 지원하지 않을 수 있습니다.
+cc_inputs_list|목록에 표시
+cc_inputs_list_hint|없는 입력이나 쓰지 않는 입력은 선택을 해제하세요. 목록과 홈에서 사라집니다.
+cc_inputs_pin|홈에 표시 (여러 개 가능)
+cc_inputs_pin_hint|고정한 입력은 홈 맨 앞에 타일로 나옵니다. 선택하면 바로 전환하고, 길게 누르면 옮기거나 없앨 수 있습니다.
+cc_inputs_settings|입력 설정
+cc_kids_allowed_until|%s까지 허용
+cc_kids_back|어린이 모드로 돌아가기
+cc_kids_leave|어린이 모드 나가기
+cc_kids_left|오늘 %s 남음
+cc_kids_no_limit|오늘 제한 없음 · 지금까지 %s
+cc_muted|음소거
+cc_network|네트워크
+cc_no_inputs|이 TV에서 입력을 찾지 못했습니다
+cc_personalize|꾸미기
+cc_self_compile|Aerial 더 부드럽게
+cc_settings|설정
+cc_setup_body|지금은 Aerial이 열리지만 홈 버튼, 전원 켜기, 깨우기는 아직 예전 홈 화면으로 갑니다.
+cc_setup_guard|홈 지킴이 켜기
+cc_setup_guard_where|접근성
+cc_setup_home|기본 홈 앱 선택
+cc_setup_revival|대기 모드 후 돌아오기
+cc_setup_revival_where|알림 접근
+cc_setup_scan|또는 컴퓨터로 한 번에 설정 (권장)
+cc_setup_scan_hint|휴대폰으로 QR 코드를 찍으면 이 TV용 명령을 볼 수 있습니다.
+cc_setup_title|Aerial을 홈 화면으로
+cc_title|제어 센터
+cc_update_current|이 TV에는 Aerial %s 버전이 있습니다.
+cc_update_downloading|내려받는 중… %d%%
+cc_update_install|내려받아 설치
+cc_update_keeps|앱, 배치, 배경화면, 설정은 그대로 유지됩니다.
+cc_update_notes|%s 새로운 점
+cc_update_to|%1$s 버전으로 업데이트
+cc_update_waiting|설치를 기다리는 중…
+cc_volume|음량
+cc_volume_external|외부 스피커 사용 중
+cc_volume_external_arc|외부 오디오 · ARC
+device_computer|컴퓨터
+device_console|게임기
+device_set_top_box|셋톱박스
+device_speaker|사운드바
+folder_default|폴더
+greeting_afternoon|좋은 오후예요
+greeting_evening|좋은 저녁이에요
+greeting_morning|좋은 아침이에요
+guard_name|Aerial 홈 지킴이
+hidden_empty|숨긴 앱이 없습니다
+hidden_hint|앱을 선택하면 홈에 다시 나타납니다
+hidden_title|숨긴 앱
+home_locked_notice|홈이 잠겨 있습니다. 앱을 정리하려면 꾸미기에서 홈 잠금을 끄세요.
+input_antenna|안테나
+input_connected|연결됨
+input_digital|디지털 TV
+input_live_tv|실시간 TV
+kids_apps|표시할 앱 · %d
+kids_apps_hint|고른 순서대로 홈에 나옵니다. 나중에 설치한 앱은 추가되지 않습니다.
+kids_block|다른 앱
+kids_block_off|허용
+kids_block_on|막기
+kids_blocked|%s 앱은 여기서 쓸 수 없습니다
+kids_break|쉬는 시간
+kids_break_hint|이만큼 보면 %d분 쉽니다.
+kids_grant|%d분 더
+kids_grant_day|오늘은 제한 없음
+kids_grant_title|시간 더 주기
+kids_h|%d시간
+kids_hint|고른 앱만 보이는 홈 화면입니다. 나갈 때 보호자 PIN이 필요하며, 화면 보호기가 켜지거나 TV가 대기 모드가 되면 다시 돌아옵니다.
+kids_hm|%1$d시간 %2$d분
+kids_kind|대상
+kids_kind_elders|어르신
+kids_kind_elders_hint|어르신용: 큰 타일과 이름, 흰색 선택 테두리로 보기 쉽고 실수로 옮길 일이 없습니다.
+kids_kind_kids|어린이
+kids_kind_kids_hint|어린이용: 시간 제한과 쉬는 시간이 있고 다른 앱을 막습니다.
+kids_latest|종료 시각
+kids_latest_hint|%s 이전과 이 시각 이후에는 TV를 볼 수 없습니다.
+kids_loading|앱을 불러오는 중입니다.
+kids_lock_break|잠깐 쉬어요
+kids_lock_break_sub|창밖을 잠시 바라보세요. %s 후에 돌아와요.
+kids_lock_day|오늘은 여기까지
+kids_lock_day_sub|오늘 %s 봤어요. 내일 또 만나요.
+kids_lock_late|TV 시간이 끝났어요
+kids_lock_late_sub|TV는 %1$s부터 %2$s까지 볼 수 있어요.
+kids_m|%d분
+kids_minutes_hint|앱과 입력을 보는 하루 시간입니다. 홈에 있는 시간은 세지 않습니다.
+kids_no_limit|없음
+kids_parent|보호자
+kids_pick_first|오른쪽에서 앱을 하나 이상 고르세요.
+kids_start_elders|어르신 모드 시작
+kids_start_kids|어린이 모드 시작
+kids_title|어린이와 어르신
+kids_turn_off|모드 끄기
+kids_warn|%d분 남았어요
+kids_warn_break|%d분 후 쉬는 시간
+kids_weekday|평일
+kids_weekend|주말
+launch_failed|%1$s 앱을 열 수 없습니다
+menu_back|뒤로
+menu_boot_off|TV를 켤 때 열지 않기
+menu_boot_on|TV를 켤 때 열기
+menu_hide|홈에서 숨기기
+menu_info|앱 정보
+menu_move|옮기기
+menu_new_folder|새 폴더
+menu_out_of_folder|폴더에서 꺼내기
+menu_rename_folder|이름 바꾸기
+menu_reset_icon|기본 아이콘으로
+menu_source_device|연결된 기기
+menu_source_plain|기본
+menu_to_folder|폴더로 옮기기
+menu_ungroup|폴더 풀기
+menu_uninstall|삭제
+menu_unpin_source|홈에서 빼기
+move_hint|방향 버튼으로 옮기고 확인 버튼으로 마칩니다
+move_hint_touch|방향 버튼이나 터치로 옮기고 확인 버튼으로 마칩니다
+net_ethernet|이더넷
+net_offline|연결 안 됨
+notice_boot_off|이제 TV를 켤 때 %1$s 앱을 열지 않습니다
+notice_boot_on|TV를 켤 때 %1$s 앱을 엽니다
+notice_boot_switch|TV를 켤 때 %2$s 대신 %1$s 앱을 엽니다
+pin_arrows_create_hint|방향 버튼을 네 번 누르세요. 순서를 잊으면 컴퓨터로만 지울 수 있으니 잘 적어 두세요.
+pin_arrows_hint|방향 버튼을 네 번 누르세요.
+pin_confirm|한 번 더 입력
+pin_create|PIN 만들기
+pin_create_hint|숫자 네 자리입니다. 잊으면 컴퓨터로만 지울 수 있으니 잘 적어 두세요.
+pin_enter|PIN 입력
+pin_enter_hint|숫자 버튼이나 아래 키패드를 사용하세요.
+pin_kind_arrows|방향 버튼 네 번
+pin_kind_digits|숫자 네 자리
+pin_mismatch|두 PIN이 다릅니다. 다시 만드세요.
+pin_wrong|PIN이 틀렸습니다. 다시 입력하세요.
+ss_aerial|항공 영상
+ss_back|뒤로 버튼
+ss_back_choice_hint|홈 맨 윗줄에서 뒤로 버튼을 눌렀을 때의 동작입니다. 실수로 자주 눌린다면 끄세요. 화면 보호기는 시간이 되면 알아서 시작합니다.
+ss_back_hint|팁: 홈 맨 윗줄에서 뒤로 버튼을 누르면 화면 보호기가 시작됩니다.
+ss_back_off|아무 동작 안 함
+ss_back_on|화면 보호기 시작
+ss_clock|시계
+ss_delay|시작 시간
+ss_delay_system|TV 설정 따름
+ss_delay_system_minutes|TV 설정 따름 · %d분
+ss_delay_system_off|TV 설정 따름 · 꺼짐
+ss_follow_hint|아직 고르지 않아 배경화면을 따라갑니다. 하나를 고르면 그대로 유지됩니다.
+ss_kind|종류
+ss_minutes|%d분
+ss_never|안 함
+ss_photos|사진
+ss_quality|영상 화질
+ss_quality_auto|자동
+ss_show_caption|장소 이름
+ss_show_caption_hint|항공 영상에서는 왼쪽 아래에 장소 이름을, 사진에서는 제목을 보여 줍니다.
+ss_show_time|시각
+ss_show_time_hint|화면 보호기 위에 시각을 보여 줍니다.
+ss_sleep|대기 모드
+ss_sleep_hint|화면 보호기 없이 시간이 되면 대기 모드로 들어갑니다. 대부분 전원 버튼으로만 깨울 수 있습니다.
+ss_start|지금 시작
+ss_system|시스템
+ss_system_hint|TV에 설정된 화면 보호기를 씁니다. Aerial은 따로 띄우지 않습니다.
+ss_videos|동영상
+ss_videos_hint|휴대폰 페이지에서 MP4나 MOV를 추가하세요. 인터넷 없이 재생됩니다.
+st_clock|시계
+st_clock_hint|시계, 날짜, 날씨의 위치입니다.
+st_clock_hours|시간 표시
+st_clock_hours_12|12시간
+st_clock_hours_24|24시간
+st_clock_hours_hint|‘TV 설정 따름’은 TV의 시간 형식을 그대로 씁니다.
+st_clock_hours_system|TV 설정 따름
+st_clock_large|크게
+st_clock_left|왼쪽 위
+st_clock_right|오른쪽 위
+st_clock_size|시계 크기
+st_clock_size_hint|작게는 한쪽 구석에 시각과 날씨를 한 줄로, 크게는 화면 위쪽에 큰 시계와 날짜, 날씨를 보여 줍니다.
+st_clock_small|작게
+st_columns|한 줄에 앱 수
+st_columns_hint|홈과 폴더에서 한 줄에 놓을 앱 수입니다. 6개는 한눈에 더 많이, 4개는 멀리서도 잘 보입니다.
+st_effects|효과
+st_effects_auto|자동
+st_effects_auto_lite_hint|이 TV는 메모리가 적어 자동에서 가벼운 효과를 씁니다.
+st_effects_full|전체
+st_effects_hint|가벼운 효과는 화면이 끊기는 TV에 좋습니다.
+st_effects_lite|가볍게
+st_focus_high|고대비
+st_focus_high_hint|선택한 앱에 흰 테두리를 둘러 멀리서도 잘 보입니다.
+st_focus_standard|기본
+st_focus_standard_hint|Apple TV처럼 선택한 앱이 살짝 떠오릅니다.
+st_focus_style|선택 표시
+st_hidden_apps|숨긴 앱
+st_hidden_apps_hint|홈에서 숨긴 앱이 여기에 모입니다. 보호자 PIN이 있으면 먼저 PIN을 묻습니다.
+st_hidden_none|없음
+st_home_layout|홈 화면
+st_home_layout_hint|한 줄은 맨 윗줄만 아래쪽에 보여 배경이 더 잘 보이고, 두 줄은 둘째 줄 윗부분도 보입니다. 나머지는 아래로 내려 보세요.
+st_home_lock|홈 잠금
+st_home_lock_hint|켜면 앱을 길게 눌러도 메뉴가 나오지 않아 실수로 옮기거나 숨기거나 지우지 않습니다.
+st_home_one_row|한 줄
+st_home_standard|두 줄
+st_kids|어린이와 어르신
+st_kids_hint|고른 앱만 보이는 홈 화면과 어린이 시간 제한입니다.
+st_layout|배치
+st_names|앱 이름
+st_names_all|모든 앱
+st_names_focused|선택한 앱
+st_names_hint|모든 앱 아래에 이름을 보여 주거나, 선택한 앱에만 보여 줍니다.
+st_off|끔
+st_on|켬
+st_peek|둘째 줄
+st_peek_hide|숨김
+st_peek_hint|한 줄일 때 둘째 줄 윗부분을 살짝 보여 줍니다. 숨기면 아래로 내릴 때만 보입니다.
+st_peek_show|살짝 보임
+st_photo_every|다음 사진
+st_photo_every_day|매일
+st_photo_every_hint|홈의 사진이 바뀌는 간격입니다.
+st_pin|보호자 PIN
+st_pin_hint|TV 설정을 열거나 숨긴 앱을 되돌릴 때 묻습니다.
+st_pin_off|끔
+st_pin_on|켬
+st_plate|맨 윗줄
+st_plate_glass|유리
+st_plate_hint|맨 윗줄 아래에 반투명 유리판을 깔거나, 배경 위에 앱을 바로 놓습니다.
+st_plate_none|없음
+st_play|재생
+st_play_always|항상
+st_play_hint|가만히 있을 때: 맨 윗줄에서 10초 지나면 재생하고 버튼을 누르면 멈춥니다. 항상: 버튼을 눌러도 멈추지 않습니다.
+st_play_still|가만히 있을 때
+st_sounds|효과음
+st_sounds_hint|선택을 옮기거나 확인, 뒤로를 누를 때 나는 소리입니다.
+st_sounds_tv_hint|TV의 버튼 소리를 씁니다. TV 설정에서 버튼 소리가 꺼져 있으면 나지 않습니다.
+tile_kids|어린이
+tile_stock_home|TV 홈
+unavailable|이 TV에서는 사용할 수 없습니다
+weather_clear|맑음
+weather_cloudy|흐림
+weather_fog|안개
+weather_high_low|최고 %1$d° 최저 %2$d°
+weather_hours_ago|%d시간 전
+weather_partly_cloudy|구름 조금
+weather_rain|비
+weather_snow|눈
+weather_thunder|뇌우
+wp_auto_note|선택한 앱의 그림에서 빛을 가져옵니다.
+wp_daily_latest|오늘의 사진
+wp_daily_note|Bing 오늘의 사진이 매일 새로 바뀝니다.
+wp_live|움직이는 항공 영상입니다. 홈 맨 윗줄에 있을 때 재생하고, 아래로 내려가면 멈춥니다.
+wp_phone_body|QR 코드를 찍거나 아래 주소를 컴퓨터 브라우저에서 열면 사진과 동영상을 보내고, 앱 아이콘을 바꾸고, 날씨 도시를 정할 수 있습니다. TV와 같은 네트워크여야 합니다.
+wp_phone_offline|휴대폰이나 컴퓨터로 설정하려면 TV를 네트워크에 연결하세요.
+wp_phone_title|휴대폰이나 컴퓨터로 설정
+wp_photo_note|내 사진입니다. 오른쪽 QR 코드를 찍어 더 보낼 수 있습니다.
+wp_photos_rotate|내 사진 차례로
+wp_photos_rotate_note|내 사진이 매일, 또는 아래에서 고른 간격으로 바뀝니다.
+wp_screensaver|화면 보호기
+wp_source_note|홈 뒤에 이 입력의 실시간 화면을 소리 없이 보여 줍니다.
+wp_title|꾸미기
+wp_video_note|휴대폰에서 보낸 내 동영상을 소리 없이 반복합니다.
+wp_videos_note|휴대폰에서 보낸 내 동영상을 소리 없이 차례로 재생합니다.
+wp_videos_rotate|내 동영상 차례로
+wp_wallpaper|배경화면
+wp_weather|날씨
+wp_weather_chosen|휴대폰에서 도시를 정했습니다. 바꾸려면 오른쪽 QR 코드를 찍으세요.
+wp_weather_city|위치
+wp_weather_guessed|네트워크로 위치를 찾았습니다. 틀리면 오른쪽 QR 코드를 찍어 도시를 정하세요.
+wp_weather_none|아직 날씨가 없습니다. 인터넷에 연결되면 나타납니다.
+wx_clear|맑음
+wx_cloudy|흐림
+wx_fog|안개
+wx_partly_cloudy|구름 조금
+wx_rain|비
+wx_snow|눈
+wx_thunder|뇌우

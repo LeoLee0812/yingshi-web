@@ -1,0 +1,401 @@
+ONLINE_UPDATE|온라인 업데이트
+account_info|계정 정보
+adavance_setting|고급 설정
+add_bluetooth_remote|블루투스 리모컨 추가
+add_new_network|새 네트워크 추가
+adjust_brightness_by_ambient_light|주변 밝기에 맞춰 화면 밝기를 조절합니다
+adjust_clarity|고화질 영상입니다.\n선명도를 조절해 보세요
+advance|고급
+advanced_settings|고급 설정
+ambient_light_adaptation|주변 밝기 자동 맞춤
+ambient_light_adaptation_mode_cant_brightness|주변 밝기 자동 맞춤이 켜져 있어 밝기 모드를 바꿀 수 없습니다
+ambient_light_adaptation_turnned_on_brightness_mode_diabled|주변 밝기 자동 맞춤이 켜져 있어 밝기 모드를 사용할 수 없습니다
+and|및
+app|앱
+app_name_fengdesktop|프로젝터 설정
+auto|자동
+auto_avoid_ance|장애물 자동 회피
+auto_avoid_ance_tips|전방향 자동 보정 때 화면 가장자리의 장애물을 피합니다
+auto_focus|자동 초점
+auto_focus_tips|투사 거리가 바뀌면 초점을 자동으로 맞춥니다
+auto_keystone|전방향 자동 보정
+auto_keystone_calibrate|전방향 자동 보정 기능 교정
+auto_keystone_calibrate_dialog_content|전방향 자동 보정 값을 초기화합니다! 확인하면 키스톤 보정을 끄고 다시 교정합니다
+auto_keystone_tips|기기를 옮겨도 화면을 반듯하게 유지합니다
+auto_screen_match|스크린 자동 맞춤
+auto_screen_match_tips|투사 화면이 스크린 테두리를 완전히 덮어야 합니다
+auto_vertical_keystone|자동 수직 보정
+auto_vertical_keystone_tips|수직 방향 키스톤을 자동으로 보정합니다
+average_speed|평균 속도
+bluetooth|블루투스
+bluetooth_remote_pair|블루투스 리모컨 연결
+bluetooth_voice_remote|블루투스 음성 리모컨
+boot_auto_focus|켤 때 자동 초점
+boot_auto_focus_tips|전원을 켤 때 초점을 한 번 자동으로 맞춥니다
+boot_auto_keystone|켤 때 전방향 자동 보정
+boot_auto_keystone_tips|전원을 켤 때 전방향 자동 보정을 한 번 실행합니다
+boot_auto_keystone_tips_disable|후면 투사에서는 전방향 자동 보정을 지원하지 않습니다
+boot_auto_keystone_tips_undo|전방향 자동 보정 기능을 아직 교정하지 않았습니다
+brightness_level|밝기 단계
+brightness_mode|밝기 모드
+can_use_3d_while_video_playing|동영상 재생 중에 사용해 주세요
+can_wakeup_me|라고 부르면 깨어납니다
+cancel|취소
+cannot_be_empty|비워 둘 수 없습니다
+close|닫기
+close_3d|3D 설정 없음
+color_adapt_adjust_complete|조정 완료
+color_adapt_after|보정 후
+color_adapt_before|보정 전
+color_adapt_camera_error_please_retry|카메라가 가려져 있습니다. 확인 후 다시 시도하세요
+color_adapt_compare_result|전후 비교
+color_adapt_completed_toast|조정이 끝났습니다\n원하는 효과를 선택하세요
+color_adapt_correcting|화면 색상 보정 중
+color_adapt_only_support_singgle_color|벽 색상 맞춤은 단색 벽에서만 사용할 수 있습니다
+color_adapt_readjust|다시 조정
+color_adapt_reset_can_use_graphics_mode|벽 색상 맞춤을 기본값으로 되돌리면 사용할 수 있습니다
+color_adapt_select_result|효과 선택
+confirm|확인
+connect|연결
+connect_up_to_4_remote|리모컨은 최대 4개까지 연결됩니다
+connected_speakers|연결된 스피커
+connecting|연결 중
+connection_timeout|연결 시간이 초과되었습니다. 다시 시도하세요
+custom|사용자 설정
+custom_shortcut|바로가기 편집
+default_gateway|기본 게이트웨이
+device_bluetooth_name|블루투스 이름:
+device_name|기기 이름
+different_output_different_volume|출력 방식마다 음량이 따로 저장됩니다. 음량 변화에 주의하세요
+digital_format|디지털 형식
+digital_format_auto|자동
+digital_format_passthrough|패스스루
+disconnect|연결 해제
+dns_server|DNS 서버
+dolby_atmos|돌비 애트모스
+dolby_sound|돌비 사운드
+dts_sound|DTS 음향
+eARC_Status_Auto|자동
+eARC_Status_OFF|끄기
+eco_mode_brigthness_level_diabled|ECO 모드에서는 밝기 단계를 바꿀 수 없습니다
+eco_mode_brigthness_mode_diabled|ECO 모드에서는 밝기 모드를 바꿀 수 없습니다
+edit|편집
+exec_auto_Keystone|전방향 자동 보정 실행
+execute_color_adapt|지금 보정
+exit|나가기
+exit_mi_account|로그아웃하시겠습니까?
+external_device_bluetooth_remote|블루투스 리모컨
+external_device_bluetooth_remote_delete|블루투스 리모컨 삭제
+external_device_bluetooth_remote_version|버전
+external_device_wireless_audio|무선 스피커
+external_device_wireless_microphone|무선 마이크
+external_device_wireless_microphone_microphone|마이크
+external_device_wireless_microphone_remix|리버브
+factory_warning|엔지니어 메뉴를 함부로 사용하면 기기와 개인정보가 위험해질 수 있습니다. 사용으로 생긴 기기 손상이나 정보 유출은 모두 본인 책임임에 동의하는 것으로 간주합니다.
+file|파일
+fm_book_room|서재의
+fm_children_room|아이 방의
+fm_eco|절전 모드
+fm_highlight|주간 모드
+fm_living_room|거실의
+fm_master_bedroom|안방의
+fm_movie|영화 모드
+fm_night|야간 모드
+fm_real_highlight|고휘도 모드
+fm_safe_public_summary|켜면 화면 전송과 원격 제어를 사용할 수 없습니다
+fm_second_bedroom|작은방의
+fm_standard|표준 모드
+fm_super_silent|초저소음 모드
+focus|초점
+focus_method|초점 방식
+format_error|형식이 올바르지 않습니다
+formovie_speaker_name|2.1채널 홈시어터 스피커 Audience
+graphics_adavance_dolby_vision|돌비 비전
+graphics_adavance_image_quality_enhancement|화질 향상
+graphics_adavance_image_quality_enhancement_tips|실시간으로 화질을 높여 색을 더 생생하게 합니다
+graphics_adavance_projection_desktop_front|탁상 전면 투사
+graphics_adavance_projection_desktop_rear|탁상 후면 투사
+graphics_adavance_projection_hoisting_front|천장 전면 투사
+graphics_adavance_projection_hoisting_rear|천장 후면 투사
+graphics_adavance_projection_method|투사 방식
+graphics_adavance_screen_shift|화면 이동
+graphics_adavance_screen_zoom|화면 크기
+graphics_adavance_screen_zoom_tips|화면 크기를 조절합니다
+graphics_ai_quality|AI 화질
+graphics_ai_quality_tips|켜면 온라인 동영상에 맞는 화면 모드를 자동으로 고릅니다
+graphics_custom_mode_brightness|밝기
+graphics_custom_mode_clarity|선명도
+graphics_custom_mode_cold|차갑게
+graphics_custom_mode_color_temperature|색온도
+graphics_custom_mode_contrast|명암비
+graphics_custom_mode_customize|사용자 설정
+graphics_custom_mode_dynamic_color|다이내믹 컬러
+graphics_custom_mode_dynamic_contrast|다이내믹 명암
+graphics_custom_mode_hue|색조
+graphics_custom_mode_saturation|채도
+graphics_custom_mode_standard|표준
+graphics_custom_mode_warm|따뜻하게
+graphics_display_mode_aipq|자동 맞춤 모드
+graphics_display_mode_child|어린이 모드
+graphics_display_mode_eye_protect|눈 보호 모드
+graphics_display_mode_light|선명한 모드
+graphics_display_mode_movie|영화 모드
+graphics_display_mode_movie_thx|THX 시네마 모드
+graphics_display_mode_standard|표준 모드
+graphics_display_mode_user|사용자 설정
+graphics_dolby_vision_setting_screen_gain|스크린 게인
+graphics_dolby_vision_setting_screen_size|스크린 크기
+graphics_dolby_vision_setting_unit_inch|인치
+graphics_focus|화면 초점
+graphics_memc_close|끄기
+graphics_memc_high|높음
+graphics_memc_low|낮음
+graphics_memc_mid|중간
+graphics_mode_sport|스포츠 모드
+graphics_mode_user_blue_gain|파랑 게인
+graphics_mode_user_green_gain|초록 게인
+graphics_mode_user_red_gain|빨강 게인
+has_adapt_the_wall_color|벽 색상에 맞춘 상태라\n화면 모드 설정은 적용되지 않습니다
+has_reset_graphics_mode|화면 모드 설정으로 되돌렸습니다
+have_read_confirm_enter|읽었으며 계속 진행합니다
+hd_content|고화질
+hdmi|입력 소스
+high|높음
+ignore|무시
+ignore_the_network|이 네트워크 삭제
+image_mode|화면 모드
+image_motion_compensation|모션 보정
+image_motion_compensation_tips|움직이는 화면을 더 부드럽게 합니다
+input_max_limited|더 이상 입력할 수 없습니다
+ipv4_address|IPv4 주소
+ir_dialog_content|사람이 가까이 오면 밝기를 조절합니다
+jdiot|징둥 스마트홈
+key_sound|버튼 소리
+keystone_correction|키스톤 보정
+keystone_title|키스톤 보정
+keystone_title_tips|화면 모양을 직접 조절합니다
+left_right_3d_to_2d|좌우 3D → 2D
+left_right_to_3d|좌우 → 3D
+listen|,
+long_press_controller|리모컨을 길게 눌러
+long_press_ok_to_edit|확인 버튼을 길게 누르면 편집할 수 있습니다
+low|낮음
+magic_mirror_cant_modify|매직 미러 모드에서는 바꿀 수 없습니다
+magic_mirror_cant_on|매직 미러 모드에서는 켤 수 없습니다
+magic_mirror_desktop|탁상
+magic_mirror_mode|매직 미러 모드
+magic_mirror_off|끄기
+magic_mirror_wall|벽
+manual_focus|수동 초점
+manual_set|수동 설정
+middle|중간
+mijia|Mi 홈
+minutes|분
+miracast|화면 전송
+movie_clip_sound|예고편 소리
+multiple_conversations|연속 대화
+multiple_conversations_tips|연속 대화를 켰습니다. 영화를 찾거나 볼 때 한 번만 깨우면 이어서 말할 수 있습니다.
+my_device|내 디바이스
+my_network|내 네트워크
+nearby_wakeup|가까운 기기 호출
+nearby_wakeup_tips|같은 계정의 기기가 여러 대면 가장 가까운 기기가 응답합니다
+network_exception_suggest_check|네트워크에 문제가 있습니다. 네트워크 진단을 해 보세요.
+network_mask|서브넷 마스크
+network_speed_test|인터넷 속도 측정
+no_login|로그인 안 됨
+none|없음
+not_avaiable_to_server_only_miracast|인터넷 연결이 없어 Miracast만 쓸 수 있습니다\nMiracast를 켤까요?
+open|켜기
+open_mijia|미 홈 앱 열기
+open_miracast|Miracast 켜기
+other_netowrk|다른 네트워크
+outinput_device_earphone|이어폰
+outinput_device_line_out|라인 출력
+outinput_device_speaker|내장 스피커
+output|출력
+pair_fail|연결 실패
+pair_success|연결 완료
+password_at_least_5|비밀번호는 5자 이상이어야 합니다
+password_at_least_8|비밀번호는 8자 이상이어야 합니다
+password_cant_empty|비밀번호를 입력하세요
+play_history|시청 기록
+player_sound_effect|재생기 음향
+player_sound_effect_close|끄기
+player_sound_effect_title|재생기 음향
+playsound_off_sound_mode_disable|재생기 음향이 꺼져 있어 음향 모드를 사용할 수 없습니다
+please_input_netowrk_ssid|네트워크 이름을 입력하세요
+please_input_password|비밀번호를 입력하세요
+please_left_right_key|좌우 버튼을 누르면
+press_ok_add_remove|확인 버튼으로 추가하거나 제거합니다
+press_ok_key|확인 버튼을 누르면
+re_test_speed|다시 측정
+remote_and_device_distance|리모컨과 기기의 거리
+reset_graphics_mode|기본값으로 되돌리기
+safe_app_content_dialog|출처를 알 수 없는 앱은 기기와 개인정보에 위험할 수 있습니다. 이런 앱을 사용해 생긴 기기 손상이나 데이터 손실은 모두 본인 책임임에 동의합니다.
+safe_app_title_dialog|출처를 알 수 없는 앱 설치를 허용할까요?
+save|저장
+say|이렇게 말해 보세요
+screen_focus|화면 초점
+screen_focus_tips|초점을 조절해 화면을 선명하게 합니다
+screen_match_by_phone_to_align|사진 한 장으로 스크린에 빠르게 맞춥니다
+screensave_topic|화면 보호기 테마
+screensaver_bg_music|화면 보호기 배경 음악
+screensaver_energy_saving|화면 보호기 절전
+screensaver_focus_tips|광학 장치를 보호하기 위해 화면 보호기가 2시간 지속되면 화면이 꺼집니다
+screensaver_power_save_in_ten_minutes|화면 보호기가 10분 지속되면 밝기를 낮춥니다
+screensaver_time|화면 보호기 대기 시간
+select_color_adapt_auto_exit|효과를 고르면 자동으로 나갑니다
+select_device|기기 선택
+select_security|보안 선택
+set_fm_lab_tips|시험 중인 기능을 설정합니다
+shortcut_auto_keystone|자동 보정
+shortcut_manual_keystone|수동 보정
+shortcut_not_complete_cannot_exit|바로가기 설정을 마쳐야 나갈 수 있습니다
+smart_screen_match|사진으로 스크린 맞춤
+sort|정렬
+sound_effect|음향 모드
+sound_effect_mode|음향 모드
+sound_effect_mode_ai|AI 음향
+sound_effect_mode_ai_tips|켜면 온라인 동영상에 맞는 음향 모드를 자동으로 고릅니다
+sound_effect_mode_child|어린이 모드
+sound_effect_mode_custom|사용자 설정
+sound_effect_mode_game|게임 모드
+sound_effect_mode_music|뮤직 모드
+sound_effect_mode_news|뉴스 모드
+sound_effect_mode_night|야간 모드
+sound_effect_mode_soft|부드러운 모드
+sound_effect_mode_sport|스포츠 모드
+sound_effect_mode_std|표준 모드
+sound_effect_mode_theater|시네마 모드
+sound_quality|음질 동기화
+speaker|스피커
+speaker_device_fmversion|펌웨어 버전
+speaker_device_id|디바이스 아이디
+speaker_indepent|단독 모드
+speaker_left|왼쪽
+speaker_match|페어링
+speaker_match_before_prompt_content|스피커 뒤쪽 매칭 버튼을 길게 눌러 페어링 모드를 켜고 페어링을 시작하십시오.
+speaker_match_before_prompt_title|페어링을 시작하시겠습니까?
+speaker_match_prompt|스피커 페어링 여부 및 프로젝터 USB포터에 송신기가 연결 되어있는지 확인하십시오.
+speaker_matching|페어링 중...
+speaker_middle|중간
+speaker_mix_mode|혼합 모드
+speaker_right|오른쪽
+speaker_toast_enable|연결되었습니다
+speaker_toast_unable|연결되었습니다. 소리 출력을 스피커로 바꿔 주세요
+speaker_voice_subwoofer|서브우퍼 볼륨
+speaker_voice_surround|서라운드 채널 볼륨
+speed_test_no_network|인터넷에 연결되어 있지 않습니다. 연결을 확인하세요
+ssid_cant_empty|네트워크 이름을 입력하세요
+super_hd_content|초고화질
+sys_about_bluetooth|블루투스 MAC 주소
+sys_about_hardward_device_model|기기 모델
+sys_about_hardward_info|하드웨어 정보
+sys_about_hardware_bluetooh|블루투스
+sys_about_hardware_builtin_app_info|시스템 앱
+sys_about_hardware_cpu|프로세서
+sys_about_hardware_screen_resolution|화면 해상도
+sys_about_hardware_sn|일련 번호
+sys_about_hardware_storage|저장공간
+sys_about_hardware_system|시스템
+sys_about_internet_info|네트워크 정보
+sys_about_law_copyRights|저작권 신고 안내
+sys_about_law_film_tv_online_member_rights|펑미 영상 회원 서비스 약관
+sys_about_law_info|법률 정보
+sys_about_law_privacy|개인 정보 정책
+sys_about_mac|이더넷 MAC 주소
+sys_about_mymachine_info|기기 정보
+sys_about_network_ethernet|유선 네트워크
+sys_about_network_ip4|IPv4 주소
+sys_about_network_ip6|IPv6 주소
+sys_about_network_name|연결된 네트워크
+sys_about_software_auto_update|자동 업데이트
+sys_about_software_auto_update_tips|켜면 사용하지 않을 때 자동으로 업데이트합니다
+sys_about_software_version_tips|사용하지 않을 때 자동으로 업데이트합니다
+sys_about_storage|저장 공간
+sys_about_system_rest_content|모든 미디어와 데이터, 설치한 앱이 삭제됩니다.
+sys_about_system_rest_title|기기를 공장 초기화합니다
+sys_about_user_agreement|이용 약관
+sys_about_wifi_mac|Wi-Fi MAC 주소
+sys_device_link_auto_play_on_boot|켤 때 자동 재생
+sys_device_link_auto_start_power_on|전원 연결 시 자동 켜기
+sys_device_link_auto_start_power_on_tips|전원을 연결하면 자동으로 켜집니다
+sys_device_link_touch_play|원터치 재생
+sys_device_link_touch_play_tips|입력 소스를 연결하면 자동으로 전환합니다
+sys_fm_lab_bt_speaker_mode|블루투스 스피커 모드
+sys_fm_lab_bt_speaker_mode_tip|켜면 전원 메뉴에서 블루투스 스피커로 전환할 수 있습니다
+sys_fm_lab_color_adapt_tips|켜면 화면 설정에서 벽 색상 맞춤을 써 볼 수 있습니다
+sys_setting_about|정보
+sys_setting_device_joint|기기 연동
+sys_setting_fm_lab|실험실
+sys_setting_language|언어
+sys_setting_rest|공장 초기화
+sys_setting_safety|보안
+sys_setting_screensaver|화면 보호기
+sys_setting_software_version|소프트웨어 버전
+sys_tab_menu_assistant|보조
+sys_tab_menu_common|자주
+sys_tab_menu_graphics|화면
+sys_tab_menu_network|연결
+sys_tab_menu_peripherals|주변 기기
+sys_tab_menu_sysetem|설정
+sys_tab_menu_voice|소리
+system_about_storage_app|앱 데이터
+system_about_storage_capacity|사용 가능 공간
+system_about_storage_music|음악
+system_about_storage_other|기타
+system_about_storage_picture|사진
+system_about_storage_system|시스템
+system_about_storage_video|동영상
+system_security_airplay_password_input|비밀번호를 입력하세요
+system_security_airplay_password_protected|AirPlay 비밀번호 보호
+system_security_bcsensor|인체 감지
+system_security_encrypted_access|암호화 접속
+system_security_huawei_cast_plus|화웨이 Cast+
+system_security_logcatd|로그 저장
+system_security_logcatd_tips|켜면 시스템 로그를 저장하고 의견 보내기로 전송합니다
+system_security_nonmarket_apps|출처를 알 수 없는 앱 설치
+system_security_password|비밀번호
+system_security_restrictions_public_places|공공장소 제한
+system_security_screencast_setting|화면 전송 설정
+the_same_as_press|동시에 누르기
+the_wall_color_adaption|벽 색상 맞춤
+the_wall_color_adaption_tips|벽 색상에 맞춰 화면 색상을 조절합니다
+theme_name_window|창문
+three_d_video_settings|3D 영상 설정
+to_auto_focus|자동으로 초점을 맞춥니다
+to_manual_focus|수동으로 초점을 맞춥니다
+tof_focus|무감 초점
+tof_focus_toast|무감 초점이 잘 맞지 않으면 무감 초점 교정을 해 주세요
+tof_foucs_exec|무감 초점 교정
+tof_foucs_exec_dialog_content|무감 초점 값을 초기화합니다!
+tone|음색
+turned_on_lineout_speaker_can_sound_same_time|켜면 라인 출력과 스피커에서 동시에 소리가 납니다
+un_exec_auto_Keystone_toast|후면 투사에서는 전방향 자동 보정을 지원하지 않습니다
+uninstall|삭제
+up_down_3d_to_2d|상하 3D → 2D
+up_down_to_3d|상하 → 3D
+update|업데이트
+use_color_adapt_result|보정 결과 적용
+user_center|내 정보
+user_feedback|의견 보내기
+user_manual|사용 설명서
+verify_fail|인증 실패
+virtual_surround|가상 서라운드
+voice_assistant|스마트 연결
+voice_enhance|목소리 강조
+voice_wakeup|음성 호출
+wait_to_connect|"삐" 소리가 나면 손을 떼고 기다리세요.
+wanos_sound|Wanos Sound
+watch_2d_effects|2D로 보기
+watch_3d_effects|3D로 보기
+wechat_scan_to_screen_match|위챗으로 QR 코드를 찍어 스크린을 맞추세요
+wireless_netowrk|무선 네트워크
+xiaoai_mate|샤오아이
+xiaoai_mitang|음성 1
+xiaoai_moli|음성 2
+xiaoai_paofu|음성 4
+xiaoai_qingcong|음성 3
+xiaoming_mate|샤오밍
+you_can_watch|시청 가능
+you_cannot_watch|시청 불가

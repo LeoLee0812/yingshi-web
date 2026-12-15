@@ -1,0 +1,209 @@
+alert_text_auto_focus|초점 맞추는 중
+alert_text_auto_focus_finish|초점을 맞췄습니다
+alert_text_autofocusing|초점 맞추는 중…
+alert_text_focus|초점 맞추는 중…
+alert_text_focus_reach_boundary|끝까지 조절했습니다. 반대 방향으로 조절하세요
+alert_text_focus_reach_end|끝까지 조절했습니다. 반대 방향으로 조절하세요
+alert_text_focus_without_camera|좌우 버튼으로 초점을 맞추세요
+alert_text_manualfocusing|초점을 맞췄습니다. 좌우 버튼으로 미세 조절할 수 있습니다
+alert_text_manualfocusing_left|초점을 맞췄습니다.
+alert_text_manualfocusing_right|좌우 버튼으로 미세 조절할 수 있습니다
+app_name|프로젝터 설정
+autoKeystone_camera_err|카메라가 가려질 수 있으니 확인 후 다시 시도해 주십시오
+autoKeystone_err|각도가 너무 큽니다. 투사 위치를 다시 잡아 주세요
+autoKeystone_inprogress|자동 보정 중…
+autoObstacle_err|장애물 회피에 실패했습니다. 조절 범위를 벗어났습니다
+autoScreenAlign_err|스크린 맞춤에 실패했습니다. 조절 범위를 벗어났습니다
+auto_calibration_ing|자동 교정 중…
+auto_keystone|전방향 자동 보정
+auto_keystone_calibration|자동 보정 교정
+auto_keystone_convenience|전방향 자동 교정 모드 최적화를 위해 프로젝터를 자주 사용하는 위치에 놓아주십시오.
+auto_keystone_ing|자동 보정 중…
+auto_keystone_need_calibration|자동 교정 설정이 필요합니다.
+auto_keystone_options|전방향 자동 보정 방식
+before_calibration_need_reset|조정 전에 리셋이 필요합니다.
+ble_title_dialog|“%1$s” 기기와 연결합니다. 코드:
+bluetooth_speaker_mode|블루투스 스피커 모드
+bluetooth_speaker_mode_exit|블루투스 스피커 모드 끄기
+bluetooth_speaker_mode_exiting|블루투스 스피커 모드를 끄는 중…
+bluetooth_speaker_mode_starting|블루투스 스피커 모드를 켜는 중…
+calibration_complete|교정 완료
+calibration_distance_too_large|스크린과 프로젝터 사이가 너무 멉니다.
+calibration_distance_too_small|스크린과 프로젝터 사이가 너무 가깝습니다.
+calibration_failed_retry|교정하지 못했습니다. 다시 시도하세요
+calibration_need_reset|키스톤 보정을 끈 상태에서 교정해야 합니다
+calibration_notice|조정 정확도를 보장하기 위해 가능한 그림에 표시된 시연 순서와 유사한 방식으로 조정해 보십시오.
+calibration_notice_2|프로젝터를 앞뒤로 약간 움직여서 길이 또는 거리가 정수인지 확인할 수 있습니다.
+calibration_step_1|프로젝터를 평평한 곳 위에 놓으십시오.
+calibration_step_1_part_1|곳 위에 놓으십시오.
+calibration_step_1_part_2| 평평한 
+calibration_step_1_part_3|프로젝터를
+calibration_step_2|바닥과 수직인 벽에 투영하십시오.
+calibration_step_2_part_1|벽에 투영하십시오.
+calibration_step_2_part_2| 수직인 
+calibration_step_2_part_4|바닥과
+calibration_step_3|벽의 프레임이 정방향 직사각형 인지 확인하십시오.
+calibration_step_3_part_1|벽의 프레임이 정방향
+calibration_step_3_part_3| 직사각형 
+calibration_step_3_part_4|인지 확인하십시오.
+calibration_usage|간편하게 최적의 배율을 조정해 보세요!
+cancel|취소
+choose_one_measure|두 가지 거리 측정 방식 중 하나를 선택합니다
+close|끄기
+connecting_keep_close|연결 중… 20cm 안에 두세요
+current_projector_and_wall_distance_is|프로젝터와 벽 사이의 현재 거리는
+device_sound|사운드
+energy_saving_close_screen_notice|광학 장치를 보호하기 위해 곧 화면이 꺼집니다
+energy_saving_close_screen_title|곧 화면이 꺼집니다
+energy_saving_reduce_brightness_notice|밝기를 낮췄습니다. 오래 켜 두면 수명이 줄어듭니다
+energy_saving_reduce_brightness_title|너무 오래 켜져 있습니다
+experience_once|체험하기
+fm_add_remote|리모컨 추가
+fm_auto_focus_title|자동 초점
+fm_auto_keystone_title|자동 키스톤 보정
+fm_autofocus_toast_finish|초점 완료
+fm_autofocus_toast_tips|확인 버튼을 누르면 직접 초점을 맞출 수 있습니다
+fm_autokeystone_calibration_title|자동 키스톤 교정
+fm_battery|배터리
+fm_bluetooth_speakers_message|소리 출력을 내장 스피커로 바꿉니다
+fm_brightness|밝기 모드
+fm_cancel_ble|취소
+fm_color_temp|색온도
+fm_connect_ble|연결
+fm_digit_audio_out|디지털 출력
+fm_display_dist_text|프로젝터와 벽 사이의 현재 거리는
+fm_display_keystone_ca_btn|교정 시작
+fm_display_tof_btn|교정 시작
+fm_display_tof_btn_finish|교정 완료
+fm_display_tof_meter|미터
+fm_display_tof_text|벽에서 1~2미터 떨어진 곳에서 교정해 주세요
+fm_dnr|디지털 노이즈 감소
+fm_dolby_test|소리 테스트
+fm_eco|절전 모드
+fm_execute_focus|초점 맞추기
+fm_exit_app|한 번 더 누르면 블루투스 스피커 모드를 끕니다
+fm_focus_auto_right_tips|AAA 버튼을 길게 누르면 자동으로 초점을 맞춥니다
+fm_focus_auto_title|음성으로
+fm_focus_guide_tips|좌우 버튼으로 초점을 맞추고, 확인 버튼으로 건너뜁니다
+fm_focus_lr|좌우 버튼으로 초점,
+fm_focus_manually_tips|좌우 버튼으로 초점을 맞추세요
+fm_focus_method|자동 초점 방식
+fm_focus_ok|확인 버튼으로 건너뛰기
+fm_guide_tab_auto_focus|자동 초점
+fm_guide_tab_auto_keystone|수동 보정
+fm_guide_tab_manual_keystone|전방향 자동 보정
+fm_highlight|고휘도 모드
+fm_ir|적외선 인체 감지
+fm_keystone|키스톤 보정
+fm_keystone_4p_fengos|4점 보정
+fm_keystone_4point_mode|4점 보정으로 전환
+fm_keystone_8p_fengos|8점 보정
+fm_keystone_8point_mode|8점 보정으로 전환
+fm_keystone_adjust|조절 정밀도
+fm_keystone_adjust_fast|크게 조절
+fm_keystone_adjust_fine|미세 조절
+fm_keystone_adjust_manually|직접 조절
+fm_keystone_auto_tips|전방향 자동 보정이 켜진 상태에서 기기를 살짝 흔들면 자동으로 보정합니다.
+fm_keystone_auto_title|기기를 살짝 흔들기
+fm_keystone_back|뒤로
+fm_keystone_fine_fengos|미세 조절
+fm_keystone_fine_select|미세 조절로 전환
+fm_keystone_flat_fengos|크게 조절
+fm_keystone_flat_select|크게 조절로 전환
+fm_keystone_manual_tips|설정을 열고 보조에서 전방향 자동 보정을 실행하세요.
+fm_keystone_manual_title|설정 - 보조 - 전방향 자동 보정
+fm_keystone_manually|수동 키스톤 설정
+fm_keystone_mode|조절 방식
+fm_keystone_mode_4_pt|4점 키스톤 보정
+fm_keystone_mode_8_pt|8점 키스톤 보정
+fm_keystone_mode_progress|전환 중…
+fm_keystone_one_fine_progress|미세 조절 중
+fm_keystone_one_flat_progress|크게 조절 중
+fm_keystone_one_reset_progress|초기화 중
+fm_keystone_pic_reset|화면 초기화
+fm_keystone_reset|초기화
+fm_keystone_reset_progress|초기화 중…
+fm_keystone_screen_is_ok|화면이 좋아요
+fm_keystone_toast_finish|보정 완료
+fm_keystone_toast_tips|확인 버튼을 누르면 직접 조절할 수 있습니다
+fm_keystone_touch_mode_tips|리모컨으로 조작해 주세요
+fm_manual_keystone_fast|확인 AAA 미세 조절    뒤로 BBB 나가기
+fm_manual_keystone_fine|확인 AAA 편집    뒤로 BBB 나가기
+fm_manual_keystone_fine_light|확인 AAA 꼭짓점 바꾸기    메뉴 BBB 화면 초기화
+fm_manual_keystone_fine_light_more|확인 AAA 꼭짓점 바꾸기    메뉴 BBB 더 보기
+fm_manual_keystone_mode|빠른 조절
+fm_manual_keystone_mode_fast|미세 조절
+fm_manual_keystone_title|위 그림이 동그란 원이면 화면 비율이 딱 맞습니다
+fm_motor|초점
+fm_movie|영화 모드
+fm_pic_bri|밝기
+fm_pic_con|명암비
+fm_pic_hue|색조
+fm_pic_sat|채도
+fm_pic_sha|선명도
+fm_picture_mode|화면 모드
+fm_proj_orientation|투사 방식
+fm_projector|프로젝터
+fm_screen_off|화면 끄기
+fm_sensor_calibration|수평 교정
+fm_settings_cancel|취소
+fm_sound_mode|돌비 사운드
+fm_sound_output|소리 출력
+fm_sound_system|시스템 소리
+fm_standard|표준 모드
+fm_str_confirm|확인
+fm_title_display|화면
+fm_tof_calibration_title|무감 초점 교정
+fm_treble|목소리 강조
+fm_virtual_surround|가상 서라운드
+inputs_cec_auto_lang|언어 자동 감지
+ir_alert_subtitle|적외선 감지를 끈 상태에서 렌즈를 오래 보면 눈이 상할 수 있습니다
+ir_alert_title|적외선 감지를 끌까요?
+keystone_auto|자동 보정
+keystone_auto_tips1|키스톤 보정을 켜면 성능이 조금 떨어질 수 있으며, 초기화하면 돌아옵니다
+keystone_auto_tips2|키스톤 보정을 켜거나 초기화할 때 화면이 한 번 깜빡이는 것은 정상입니다
+keystone_correction|키스톤 보정
+measure_ab_length|자를 사용하여 오른쪽의 눈금선 AB의 길이를 측정합니다
+measure_vertical_distance|자를 사용하여 투사도와 벽 사이의 수직 거리를 측정합니다
+meter|미터
+open|켜기
+projection_rate|투사 비율
+projector_battery_low_action|배터리가 부족합니다. 전원 어댑터를 연결하세요
+projector_battery_plugged_action|전원 어댑터를 연결했습니다
+projector_battery_shutdown_action|배터리가 거의 없어 곧 꺼집니다
+projector_battery_title|배터리
+projector_battery_unplugged_action|전원 어댑터를 뺐습니다
+projector_dlp_error_shutdown_action|광학 장치에 문제가 있습니다. 보호를 위해 5초 후 꺼집니다
+projector_dlp_status_error_shutdown_action|광학 시스템에 문제가 있습니다. 보호를 위해 5초 후 꺼집니다
+projector_fan_error_shutdown_action|팬에 문제가 있습니다. 보호를 위해 5초 후 꺼집니다
+put_projector_the_screen_be_square|프로젝터를 평평한 곳에 놓으면 자동으로 이미지의 형태를 바른 직사각형모양으로 조정합니다.
+rc_connect_mode1_battery_content|절연 필름이 있으면 빼 주세요
+rc_connect_mode1_battery_title|건전지를 넣어 주세요
+rc_connect_mode1_press|AAA 버튼을 눌러 연결을 시작하세요
+rc_connect_mode1_waiting|연결 중…
+rc_connect_mode2_connect|블루투스 리모컨 연결
+rc_connect_mode2_press_button|AAA 버튼과 BBB 버튼을 누른 채 프로젝터에 가까이 대세요
+rc_connect_mode2_press_button_atv|리모컨을 프로젝터 오른쪽에 가까이 대고 아래 그림대로 하세요
+rc_connect_mode2_waiting|연결 중입니다. 가까이 댄 채 기다려 주세요…
+rc_ok_subtitle|이제 어디서나 조작할 수 있습니다
+rc_ok_title|리모컨이 연결되었습니다
+release_hear_di|"삐" 소리가 나면 손을 떼고 기다리세요
+reset|초기화
+rotate_projection|회전 투영
+rotate_projection_step3|프로젝터를 회전하여 벽의 정사각형이 직사각형이 되도록 합니다.
+start_calibration|교정 시작
+step_1_select_measure|1단계: 거리 측정 방식을 선택합니다
+step_2_confirm_ab_length|2단계: 선 세그먼트 AB의 길이를 결정합니다
+step_2_confirm_vertical_distance|2단계: 벽에 수직인 거리를 결정합니다
+str_correct_magnitude_fine|미세 조절
+str_correct_magnitude_flat|크게 조절
+str_reset|초기화
+thermal_action_advise|온도가 너무 높습니다
+thermal_hightlight_to_movie_mode_action|영화 모드로 바꿨습니다
+thermal_lcd_action|프로젝터를 보호하기 위해 밝기를 낮춥니다
+thermal_lowpower_mode_action|절전 모드로 바꿨습니다
+thermal_temp_error_shutdown_action|온도 센서에 문제가 있습니다. 보호를 위해 5초 후 꺼집니다
+to_be_confirm|확인 필요
+tv_settins_off|끄기
+tv_settins_on|켜기
+vertical_distance|수직 거리
