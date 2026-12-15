@@ -5,7 +5,7 @@
 选哪几张、贴在哪由投影仪自己决定，半小时换一轮（tv-clean 的 Stickers.java），不用电脑开着。
 launchd 盯着文件夹，图变了就自动同步。手动：sync.py now（同步并立刻换一批）
 """
-import hashlib, json, pathlib, shutil, subprocess, sys, time
+import fcntl, hashlib, json, pathlib, shutil, subprocess, sys, time
 from PIL import Image, ImageDraw, ImageFilter
 import tg
 
@@ -116,6 +116,7 @@ def connect():
 
 
 if __name__ == '__main__':
+    lock = open(TMP / 'sync.lock', 'w'); fcntl.flock(lock, fcntl.LOCK_EX)  # 手动和自动撞上时排队，免得互相删对方正在传的图
     try:
         n = tg.fetch()
         if n: print(time.strftime('%F %T'), f'群里收到 {n} 张照片')
