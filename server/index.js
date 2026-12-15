@@ -30,17 +30,36 @@ const isPrivate = (ip) => PRIVATE_IP.test(String(ip || '').replace(/^::ffff:/, '
 
 const FILES = {
   '/': 'web/index.html', '/ko': 'web/index.html', '/index.html': 'web/index.html',
-  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/style.css': 'web/style.css', '/tv.css': 'web/tv.css', '/remote': 'web/remote.html', '/favicon.svg': 'web/favicon.svg',
+  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/style.css': 'web/style.css', '/tv.css': 'web/tv.css', '/remote': 'web/remote.html', '/start': 'web/start.html', '/favicon.svg': 'web/favicon.svg',
   '/vendor/hls.min.js': 'node_modules/hls.js/dist/hls.min.js',
 };
 const DIRS = {
   '/vendor/lxgw/': 'node_modules/lxgw-wenkai-screen-webfont/',
+  '/love/': 'web/love/',
   '/vendor/gowun/': 'node_modules/@fontsource/gowun-batang/',
 };
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json',
 };
+
+// 可选的私人主题：本机有 web/love/ 就挂上（背景、开场封面、彩蛋），没有就是原来的白底。不进仓库
+function withTheme(html) {
+  if (!fs.existsSync(path.join(ROOT, 'web/love/love.js'))) return html;
+  return html.replace('</head>', '  <link rel="stylesheet" href="/love/love.css">\n</head>')
+    .replace('<header class="bar">', '<script src="/love/love.js"></script>\n  <header class="bar">');
+}
+
+// 可选的私人相册：文件夹里的照片按名字倒着排（新的在前）。只给本机和投影仪看，局域网里别的设备不行
+const ALBUM = process.env.YS_ALBUM || path.join(process.env.HOME || '', 'Pictures/我们的相册');
+function albumAllowed(req) {
+  const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  if (ip === '127.0.0.1' || ip === '::1') return true;
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'state/tv.json'), 'utf8')).ip === ip; } catch { return false; }
+}
+function album() {
+  try { return fs.readdirSync(ALBUM).filter((f) => /^[^.].*\.(jpe?g|png|webp)$/i.test(f)).sort().reverse(); } catch { return []; }
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hasHangul = (s) => /[가-힣]/.test(s);
@@ -128,7 +147,11 @@ async function route(req, res) {
       .replace(/\s*<link rel="stylesheet" href="\/vendor\/[^"]+">/g, '')
       .replace('<link rel="stylesheet" href="/style.css">', '<link rel="stylesheet" href="/style.css">\n  <link rel="stylesheet" href="/tv.css">');
     res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' });
-    return res.end(html);
+    return res.end(withTheme(html));
+  }
+  if (req.method === 'GET' && FILES[p] === 'web/index.html') {
+    res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' });
+    return res.end(withTheme(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8')));
   }
   if (req.method === 'GET' && FILES[p]) return file(res, FILES[p], p.startsWith('/vendor/'));
   // 电视端（投影仪等旧版 WebView）用的降级脚本：app.js + i18n.js 打成一个文件、语法降到老内核能跑
@@ -176,8 +199,16 @@ async function route(req, res) {
     console.log(`[tv] ${req.socket.remoteAddress} ${req.headers['user-agent'] || ''}`);
     return json(res, 200, { ok: true });
   }
+  if (p === '/love/album' || p.startsWith('/love/album/')) {
+    if (!albumAllowed(req)) { res.writeHead(403); return res.end(); }
+    if (p === '/love/album') return json(res, 200, { items: album() });
+    const name = decodeURIComponent(p.slice(12));
+    if (!album().includes(name)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(name).toLowerCase()] || 'image/jpeg', 'cache-control': 'private, max-age=86400' });
+    return fs.createReadStream(path.join(ALBUM, name)).pipe(res);
+  }
   for (const [pre, dir] of Object.entries(DIRS)) {
-    if (p.startsWith(pre)) return file(res, dir + p.slice(pre.length).replace(/\.\.+/g, ''), true);
+    if (p.startsWith(pre)) return file(res, dir + p.slice(pre.length).replace(/\.\.+/g, ''), pre !== '/love/');
   }
 
   if (p === '/m3u8') {
@@ -274,7 +305,7 @@ async function route(req, res) {
     const b = await body(req);
     const u = safeUrl(b.url || '');
     if (!u) return json(res, 400, { error: 'bad url' });
-    return json(res, 200, startAiSub({ url: u, lang: b.lang || 'auto', from: b.from || 0, title: b.title || '', port: PORT }));
+    return json(res, 200, startAiSub({ url: u, lang: b.lang || 'auto', from: b.from || 0, title: b.title || '', port: PORT, background: !!b.background }));
   }
   if (p === '/api/subs/ai-status') {
     const u = safeUrl(q('u'));

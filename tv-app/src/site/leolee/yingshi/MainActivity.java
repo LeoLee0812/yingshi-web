@@ -41,13 +41,12 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * 影视 App 壳：
  * 1. 先试上次连上的地址，不行就扫当前局域网（/24 网段）找开着 5299 端口、/api/status 正常的那台 Mac
- * 2. 找到后用 WebView 打开韩国版（/ko），UA 带 YingshiTV，网页据此切到遥控器操作的电视模式
+ * 2. 找到后用 WebView 打开韩国版或中文版（跟随系统语言），UA 带 YingshiTV，网页据此切到遥控器操作的电视模式
  * 3. 返回键先交给网页（全屏时退出全屏），再网页后退，到首页了按两次退出
  * 4. 菜单键：重新找 Mac 并刷新
  */
 public class MainActivity extends Activity {
     private static final int PORT = 5299;
-    private static final String PAGE = "/ko#/";
 
     private WebView web;
     private TextView status;
@@ -65,7 +64,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("yingshi", MODE_PRIVATE);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#f3ebdb"));
+        root.setBackgroundColor(Color.parseColor("#37274f"));
 
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -77,9 +76,14 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setUserAgentString(s.getUserAgentString() + " YingshiTV/1");
-        web.setBackgroundColor(Color.parseColor("#f3ebdb"));
+        web.setBackgroundColor(Color.parseColor("#37274f"));
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
+        // 网页里选了主题：告诉按键守护，桌面上的封面跟着换
+        web.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void theme(int n) { sendBroadcast(new android.content.Intent("site.leolee.THEME").putExtra("n", n)); }
+        }, "YS");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -98,7 +102,7 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
         status = new TextView(this);
-        status.setTextColor(Color.parseColor("#3b2a1e"));
+        status.setTextColor(Color.parseColor("#fff8f1"));
         status.setTextSize(30);
         status.setGravity(Gravity.CENTER);
         status.setLineSpacing(0, 1.4f);
@@ -160,7 +164,8 @@ public class MainActivity extends Activity {
         hello(h);
         status.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
-        web.loadUrl(h + PAGE);
+        // 跟着投影仪的系统语言走：韩语进韩国版（自动韩语字幕），其他进中文版。换语言时系统会重建本页面
+        web.loadUrl(h + ("ko".equals(getResources().getConfiguration().locale.getLanguage()) ? "/ko#/" : "/#/"));
         web.requestFocus();
     }
 
@@ -276,7 +281,7 @@ public class MainActivity extends Activity {
             public void onReceiveValue(String v) {
                 if (v != null && v.contains("1")) return;
                 String u = web.getUrl();
-                boolean home = u == null || u.endsWith("#/") || u.endsWith("/ko") || !u.contains("#/") || u.endsWith("#");
+                boolean home = u == null || u.endsWith("/start") || u.endsWith("#/") || u.endsWith("/ko") || !u.contains("#/") || u.endsWith("#");
                 if (!home && web.canGoBack()) { web.goBack(); return; }
                 if (System.currentTimeMillis() - lastBack < 2000) { finish(); return; }
                 lastBack = System.currentTimeMillis();

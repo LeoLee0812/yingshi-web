@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영화관 · 影视</title>
+<style>
+  /* 投影仪 App 的开屏：选韩语（自动出韩语字幕）还是中文。遥控器左右键选，确认键进 */
+  html, body { margin: 0; height: 100%; background: #fff; color: #0f1d33;
+    font-family: -apple-system, 'Apple SD Gothic Neo', 'Noto Sans CJK KR', 'Noto Sans CJK SC', sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  h1 { margin: 0 0 7vh; font-size: 6vh; font-weight: 800; color: #1a73e8; letter-spacing: 0.02em; }
+  .row { display: flex; }
+  .row a + a { margin-left: 5vw; } /* 电视 WebView 是 Chrome 66，flex 不支持 gap */
+  a { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: 30vw; height: 34vh; border-radius: 4vh; text-decoration: none; color: #0f1d33;
+    background: #f2f5fa; border: 0.6vh solid transparent; outline: none;
+    transition: transform .15s, background .15s, box-shadow .15s; }
+  a b { font-size: 9vh; font-weight: 800; line-height: 1.1; }
+  a span { margin-top: 2vh; font-size: 3vh; color: #4a5a72; }
+  a:focus { background: #1a73e8; color: #fff; transform: scale(1.06); box-shadow: 0 3vh 6vh -2vh rgba(15, 29, 51, .28); }
+  a:focus span { color: rgba(255, 255, 255, .85); }
+</style>
+</head>
+<body>
+  <h1>영화관 · 影视</h1>
+  <div class="row">
+    <a id="ko" href="/ko#/"><b>한국어</b><span>한국어 자막 자동</span></a>
+    <a id="zh" href="/#/"><b>中文</b><span>中文界面</span></a>
+  </div>
+<script>
+  // 记住上次选的，光标默认停在那个上面
+  var last = 'ko';
+  try { last = localStorage.getItem('ys.startLang') || 'ko'; } catch (e) {}
+  var ko = document.getElementById('ko'), zh = document.getElementById('zh');
+  (last === 'zh' ? zh : ko).focus();
+  function go(el) { try { localStorage.setItem('ys.startLang', el.id); } catch (e) {} location.href = el.getAttribute('href'); }
+  document.addEventListener('keydown', function (e) {
+    var k = e.key || '';
+    if (k === 'ArrowLeft' || e.keyCode === 21) { ko.focus(); e.preventDefault(); }
+    else if (k === 'ArrowRight' || e.keyCode === 22) { zh.focus(); e.preventDefault(); }
+    else if (k === 'Enter' || e.keyCode === 13 || e.keyCode === 23) { go(document.activeElement === zh ? zh : ko); e.preventDefault(); }
+  });
+  ko.addEventListener('click', function (e) { e.preventDefault(); go(ko); });
+  zh.addEventListener('click', function (e) { e.preventDefault(); go(zh); });
+</script>
+</body>
+</html>

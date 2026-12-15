@@ -46,6 +46,8 @@ import java.util.concurrent.Executors;
  *   GET  /apps              已装应用列表
  *   POST /install           请求体是 APK：存下来调起系统安装界面（电视上要点「安装」）
  *   POST /launch?pkg=包名   打开某个 App（pkg 为空就回到影视）
+ *   POST /intent?action=…&cmp=包名/类名   按 action 或组件名打开任意页面（比如藏起来的原生设置）
+ *   GET  /pkgs              全部包名（含没有桌面图标的系统应用）
  *   GET  /screenshot        截屏（JPEG）；第一次会在电视上弹「开始截取」，勾上「不再显示」以后就不用再点
  * 没有 ADB 那种系统权限：装 App 必须电视上确认，按键、输入这类也做不了。
  */
@@ -161,6 +163,12 @@ public class Agent {
             if (path.equals("/ping")) { json(s, info()); return; }
             if (path.equals("/apps")) { json(s, new JSONObject().put("apps", apps())); return; }
             if (path.equals("/launch")) { json(s, launch(q.get("pkg"))); return; }
+            if (path.equals("/intent")) { json(s, intent(q.get("action"), q.get("cmp"))); return; }
+            if (path.equals("/pkgs")) {
+                org.json.JSONArray a = new org.json.JSONArray();
+                for (PackageInfo p : act.getPackageManager().getInstalledPackages(0)) a.put(p.packageName);
+                json(s, new JSONObject().put("pkgs", a)); return;
+            }
             if (path.equals("/install") && method.equals("POST")) { json(s, install(in, len)); return; }
             if (path.equals("/screenshot")) {
                 byte[] jpg = screenshot();
@@ -208,6 +216,19 @@ public class Agent {
         if (it == null) return new JSONObject().put("ok", false).put("error", "no launcher");
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         act.startActivity(it);
+        return new JSONObject().put("ok", true);
+    }
+
+    /** 按 action / 组件名直接打开某个页面，用来调出厂商藏起来的原生设置 */
+    private JSONObject intent(String action, String cmp) throws Exception {
+        Intent it = new Intent(action == null || action.isEmpty() ? Intent.ACTION_MAIN : action);
+        if (cmp != null && !cmp.isEmpty()) {
+            android.content.ComponentName c = android.content.ComponentName.unflattenFromString(cmp);
+            if (c == null) return new JSONObject().put("ok", false).put("error", "bad cmp");
+            it.setComponent(c);
+        }
+        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { act.startActivity(it); } catch (Exception e) { return new JSONObject().put("ok", false).put("error", String.valueOf(e)); }
         return new JSONObject().put("ok", true);
     }
 

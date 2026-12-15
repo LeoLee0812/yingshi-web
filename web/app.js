@@ -251,7 +251,12 @@ function destroyPlayer() {
 }
 
 function guessLang(m, info, anime) {
+  // 先看原名用的是什么文字：合拍片国家常写好几个（我独自升级是「日本 韩国」，其实是日语配音）
+  const orig = String(info?.original || '');
+  if (/[\u3040-\u30ff]/.test(orig)) return 'ja';
+  if (/[\uac00-\ud7a3]/.test(orig)) return 'ko';
   const c = (info?.countries || []).join(' ');
+  if (anime && /日本/.test(c)) return 'ja';
   if (/韩国/.test(c)) return 'ko';
   if (/日本/.test(c)) return 'ja';
   if (/美国|英国|加拿大|澳大利亚|爱尔兰|新西兰/.test(c)) return 'en';
@@ -264,6 +269,7 @@ function guessLang(m, info, anime) {
   return 'auto';
 }
 
+// 播放器的 poster 是一张 1×1 透明图：安卓电视的 WebView 在视频没出画面前会自己画一个灰色大播放按钮，用透明封面把它顶掉
 async function watch(params) {
   const shown = (LANG === 'ko' && params.get('ko')) || params.get('t') || '';
   view.innerHTML = `<div class="watch">
@@ -317,7 +323,7 @@ async function watch(params) {
     .filter(Boolean).map((x) => `<span>${esc(LANG === 'ko' ? koMeta(String(x)) : x)}</span>`).join('');
   const intro = info?.intro || m.content || '';
   view.innerHTML = `<div class="watch">
-    <div class="player"><video${TV ? ' tabindex="0"' : ' controls'} playsinline preload="auto" controlslist="nodownload"></video><div class="msg"><div class="spin"></div></div></div>
+    <div class="player"><video${TV ? ' tabindex="0"' : ' controls'} playsinline preload="auto" controlslist="nodownload" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video><div class="msg"><div class="spin"></div></div></div>
     <div class="w-head"><div><h1 class="w-title">${esc(title)}</h1><div class="w-meta">${meta}</div></div></div>
     <div class="subbar" hidden></div>
     <div class="chips" role="tablist" aria-label="${esc(t.lines)}"></div>
@@ -426,14 +432,15 @@ async function watch(params) {
     if (ep < opts[oi].eps.length - 1) load(oi, ep + 1, 0);
   });
 
-  // ---------- 韩语字幕：字幕组（动漫）→ OpenSubtitles（电影/美剧）→ AI 边做边出 ----------
+  // ---------- 韩语字幕：AI 边做边出（看画面上的中文字幕翻成韩语）→ 没有中文字幕时动漫找韩国字幕组 ----------
   // 中文版看英语片时改成「英文字幕」学英语模式：只找 OpenSubtitles 英文字幕；国内片源多半烧了中英字幕，
   // 默认在画面底部盖一条模糊遮挡条，把干净的英文字幕画在遮挡条上
   const dbId = params.get('db') || m.doubanId || '';
   const subs = (() => {
     const bar = $('.subbar');
     const en = CFG.enStudy && LANG === 'zh' && lang === 'en';
-    const need = en || lang !== 'ko';
+    // 韩国版一律出韩语字幕（片源都烧着中文字幕，AI 照着翻）；不再按「原声是不是韩语」自作主张跳过
+    const need = en || LANG === 'ko';
     const subName = en ? t.enSub : t.koSub;
     const playerEl = $('.player');
     let mask = store.get('ys.mask', true);
@@ -517,6 +524,7 @@ async function watch(params) {
     let who = '';
     let link = '';
     let track = null;
+    // 韩国版自动出韩语字幕；中文版画面上本来就有中文字幕，韩语字幕要手动点开
     let auto = LANG === 'ko' || en;
     let aligning = false;
     let seq = 0;
@@ -529,8 +537,32 @@ async function watch(params) {
       if (e2 <= 0) return null;
       const cue = new VTTCue(Math.max(0, s), e2, c.text);
       cue.line = pos === 'up' ? -3 : -1;
+      // 知道画面上烧录字幕（中文，双语时连英文）的上沿：韩语字幕整句摆在它上面，三行不打架
+      const at = pos === 'up' && c.top != null ? aboveBurned(c.top, c.text) : null;
+      if (at != null) { cue.snapToLines = false; cue.line = at; }
       return cue;
     };
+    // 把「烧录字幕上沿离画面顶部的比例」换算成 VTTCue 的 line（离播放器顶部的百分比，指的是字幕框的上沿）
+    function aboveBurned(top, text) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const W = video.clientWidth;
+      const H = video.clientHeight;
+      if (!vw || !vh || !W || !H) return null;
+      const k = Math.min(W / vw, H / vh);
+      const fh = vh * k;
+      const burned = (H - fh) / 2 + top * fh; // 扣掉上下黑边后的实际位置
+      const font = TV ? innerHeight * 0.044 : H * 0.05; // 和 ::cue 的字号一致（电视 4.4vh，网页按浏览器默认 5%）
+      const perLine = Math.max(8, Math.floor((W * 0.8) / font));
+      const lines = String(text).split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
+      const boxH = lines * font * 1.3 + font * 0.3;
+      return Math.max(2, Math.min(90, ((burned - boxH - font * 0.25) / H) * 100));
+    }
+    // 视频尺寸变了（全屏 / 小窗切换、元数据刚到）：字幕位置要按新尺寸重算
+    let redrawTimer = 0;
+    const redraw = () => { clearTimeout(redrawTimer); redrawTimer = setTimeout(() => { if (track && cues.some((c) => c.top != null)) draw(); }, 200); };
+    video.addEventListener('loadedmetadata', redraw);
+    if (window.ResizeObserver) new ResizeObserver(redraw).observe(video); else window.addEventListener('resize', redraw);
     function ensureTrack() {
       if (!track) {
         track = en ? video.addTextTrack('subtitles', 'English', 'en') : video.addTextTrack('subtitles', '한국어', 'ko');
@@ -589,31 +621,56 @@ async function watch(params) {
       const e = cur();
       const n = opts[oi].eps.length > 1 ? epNum(e.name, ep) : 1;
       try {
-        if (anime && !en) {
-          const r2 = await api(`/api/subs/fansub?${new URLSearchParams({ t: m.name, o: original, ep: String(n) })}`);
-          if (my !== seq) return;
-          if (r2.found) { apply(r2.cues, r2.maker, r2.blog); return; }
+        // 英文字幕（看剧学英语）：OpenSubtitles 加自动对齐
+        if (en) {
+          if (dbId && await tryOs(my, n, e)) return;
+          if (my === seq) ui('missing', { note: t.enMissing });
+          return;
         }
-        if (dbId) {
-          const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
-          const r3 = await api(`/api/subs/os?${new URLSearchParams({ db: dbId, ep: String(n), dur: String(dur), lang: en ? 'eng' : 'kor' })}`).catch(() => null);
-          if (my !== seq) return;
-          if (r3?.found) {
-            apply(r3.cues, 'OpenSubtitles');
-            if (en) autoAlign(my, n, dur, e.url);
-            return;
-          }
-        }
-        if (en) { ui('missing', { note: t.enMissing }); return; }
+        // 韩语：AI 字幕优先（看画面上的中文字幕翻成韩语，时间轴就是画面本身）；
+        // 这条线路没有中文字幕时，动漫再找韩国字幕组；OpenSubtitles 常和片源对不上，已不用
         const st = await api(`/api/subs/ai-status?u=${encodeURIComponent(e.url)}`);
         if (my !== seq) return;
-        if (st.state === 'done') { apply(st.cues, t.subAi); return; }
+        if (st.state === 'done') { apply(st.cues, t.subAi); prefetchNext(); return; }
         if (st.state === 'running') { poll(st.id, my); return; }
         if (auto) { startAi(my); return; }
-        ui('missing', { note: anime ? t.subMissing : '' });
+        ui('missing');
       } catch {
         if (my === seq) ui('missing');
       }
+    }
+    async function tryOs(my, n, e) {
+      const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
+      const r3 = await api(`/api/subs/os?${new URLSearchParams({ db: dbId, ep: String(n), dur: String(dur), lang: en ? 'eng' : 'kor' })}`).catch(() => null);
+      if (my !== seq || !r3?.found) return false;
+      apply(r3.cues, 'OpenSubtitles');
+      if (en) autoAlign(my, n, dur, e.url);
+      return true;
+    }
+    // AI 做不出来：有豆瓣信息就退回 OpenSubtitles，再不行才报错
+    // AI 做不了（这条线路画面上没有中文字幕）：动漫找韩国字幕组，否则提示换线路
+    async function aiFailed(my, nosub = false) {
+      if (anime) {
+        const e = cur();
+        const n = opts[oi].eps.length > 1 ? epNum(e.name, ep) : 1;
+        const r2 = await api(`/api/subs/fansub?${new URLSearchParams({ t: m.name, o: original, ep: String(n) })}`).catch(() => null);
+        if (my !== seq) return;
+        if (r2?.found) { apply(r2.cues, r2.maker, r2.blog); return; }
+      }
+      if (my !== seq) return;
+      if (nosub) ui('missing', { note: t.noBurned });
+      else ui('aierr');
+    }
+    // 当前集字幕做完了：后台接着把下一集也做了，点「下一集」时字幕已经在了
+    let prefetched = '';
+    function prefetchNext() {
+      const next = opts[oi].eps[ep + 1];
+      if (!next || prefetched === next.url) return;
+      prefetched = next.url;
+      api('/api/subs/ai', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: next.url, lang, from: 0, title: original && original !== m.name ? `${m.name} / ${original}` : m.name, background: true }),
+      }).catch(() => { prefetched = ''; });
     }
     // 英文字幕：服务端听一段原声和字幕比对，自动校正时间轴（片源和字幕版本不同常差好几秒）
     async function autoAlign(my, n, dur, url) {
@@ -644,7 +701,7 @@ async function watch(params) {
         if (st.state === 'done') { tryLoad(); return; }
         poll(st.id, my);
       } catch {
-        if (my === seq) ui('aierr');
+        if (my === seq) aiFailed(my);
       }
     }
     function poll(id, my) {
@@ -656,8 +713,9 @@ async function watch(params) {
         const st = await api(`/api/subs/ai/${id}?since=${ai.since}`).catch(() => null);
         if (!st || my !== seq || !ai) return;
         if (st.cues?.length) { append(st.cues); ai.since += st.cues.length; }
-        if (st.state === 'done') { ai.done = true; clearInterval(P.subPoll); ui('on'); return; }
-        if (st.state === 'error') { clearInterval(P.subPoll); ui('aierr'); return; }
+        if (st.state === 'done') { ai.done = true; clearInterval(P.subPoll); ui('on'); prefetchNext(); return; }
+        if (st.state === 'nosub') { clearInterval(P.subPoll); ai = null; aiFailed(my, true); return; }
+        if (st.state === 'error') { clearInterval(P.subPoll); aiFailed(my); return; }
         if (st.state === 'stopped' || st.state === 'none') { clearInterval(P.subPoll); startAi(my); return; }
         ui('ai', { progress: st.progress });
       };
@@ -909,6 +967,14 @@ function tvMove(dir) {
     const on = best.parentElement && best.parentElement.querySelector('.on');
     if (on && (best.parentElement.classList.contains('chips') || best.parentElement.classList.contains('eps'))) best = on;
   }
+  // 左右到头了（按钮被挤成两行）：在同一组按钮里按顺序跳到下一个 / 上一个
+  if (!best && (dir === 'left' || dir === 'right')) {
+    const group = cur.closest('.subbar, .chips, .eps, .hist-item, .tvtabs');
+    if (group) {
+      const g = list.filter((el) => group.contains(el));
+      best = g[g.indexOf(cur) + (dir === 'right' ? 1 : -1)] || null;
+    }
+  }
   if (best) tvFocus(best);
   else if (dir === 'up') { window.scrollTo(0, 0); tvFocus(document.querySelector('.bar a, .bar input')); }
   return true;
@@ -988,7 +1054,9 @@ function tvWall(tabs, opts = {}) {
   const W = (wall = { tabs, tab: 0, page: 0, cols: 6, rows: 2, grid, opts });
   // 按屏幕算海报尺寸：两行正好占满剩下的高度，列数按宽度能放几张算
   const top = grid.getBoundingClientRect().top;
-  const h = Math.max(200, innerHeight - top - 26);
+  // 主题可以用 --tv-foot 在最下面留一条露出背景
+  const foot = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tv-foot')) || 0;
+  const h = Math.max(200, innerHeight * (1 - foot / 100) - top - 26);
   const titleH = 26;
   const gap = Math.round(innerHeight * 0.03);
   const picH = Math.floor((h - gap - titleH * 2) / 2);
@@ -1132,13 +1200,22 @@ function tvKey(e) {
   const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[k];
   const el = document.activeElement;
   if (el && el.id === 'q' && k === 'Enter') {
+    // 路过搜索框时是只读的，不弹键盘；按 OK 才放开并弹出来（重新聚焦一次，系统才会叫输入法）
+    if (el.readOnly) {
+      e.preventDefault();
+      el.readOnly = false;
+      el.blur();
+      el.focus({ preventScroll: true });
+      return;
+    }
     if (vo.state === 'listening') { e.preventDefault(); vo.go = true; vpost('stop'); return; }
     if (vo.state === 'thinking') { e.preventDefault(); vo.go = true; return; }
     if (el.value.trim()) return; // 有字：照常提交搜索
-    // 空框：开始喊；刚失败过（3 秒内）再按就交给投影仪自带输入法
-    if (Date.now() - vo.failAt < 3000) return;
+    // 空框又按了一次 OK（键盘被收起来了）：再弹出来
     e.preventDefault();
-    voiceStart();
+    el.blur();
+    el.readOnly = false;
+    el.focus({ preventScroll: true });
     return;
   }
   if (el && el.id === 'q' && dir && vo.state !== 'idle') voiceCancel();
@@ -1154,7 +1231,7 @@ function tvKey(e) {
   }
   if (P && el === P.video) {
     if (k === 'Enter' || k === ' ') { e.preventDefault(); P.enterFs(); if (P.video.paused) P.video.play().catch(() => {}); return; }
-    if (dir === 'left' || dir === 'right') { e.preventDefault(); P.seek(dir === 'left' ? -1 : 1, e.repeat); return; }
+    // 小窗预览时左右键是在按钮之间移动（比如移到右边的字幕按钮），只有全屏播放时才是快进快退
   }
   if (k === 'MediaPlayPause' && P) { e.preventDefault(); P.toggle(); return; }
   if (!dir) return;
@@ -1178,6 +1255,9 @@ window.tvBack = () => {
 
 if (TV) {
   document.addEventListener('keydown', tvKey, true);
+  $('#q').readOnly = true;
+  // 走开就恢复只读。等一拍再看，免得按 OK 时自己那次重新聚焦也算走开
+  $('#q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#q')) $('#q').readOnly = true; }, 0));
   // 换页后把焦点放到第一个能点的东西上（播放页给视频，其它页给第一张卡片）；
   // 页面还在加载时先临时放一个，等真正内容出来再挪过去
   let want = true;
