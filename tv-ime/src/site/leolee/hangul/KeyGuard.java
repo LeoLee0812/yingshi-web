@@ -23,7 +23,7 @@ import android.widget.Toast;
  * - 主页键：直接回 Aerial。固件写死了主页键只认自带桌面，不拦就会先闪一下旧桌面的升级页
  * - 语音键：正在打韩语或有 App 在听写时，按住说话、松开出字。遥控器只有按住语音键才送声音
  * - 「全部应用」键：在韩语键盘和中文输入法之间切换，连按两下清内存。它原来打开的旧桌面已经停用，按了没反应
- * - 左键：桌面第一排最左边再按左，拉出侧边设置栏
+ * - 左键：桌面第一排按住两秒，拉出侧边设置栏
  * 另外负责每次开机弹一次语言选择，以及到点启动屏保（固件到点只喊自带的那个，不走安卓标准屏保）。
  */
 public class KeyGuard extends AccessibilityService {
@@ -34,6 +34,7 @@ public class KeyGuard extends AccessibilityService {
     private Toast toast;
     private long lastApps;
     private boolean leftMine;
+    private final Runnable sidebar = this::sidebar;
     private String front = "";
     private final Runnable ask = this::ask;
 
@@ -161,18 +162,39 @@ public class KeyGuard extends AccessibilityService {
         }
     }
 
-    /** 焦点是不是在桌面第一排最左边那个图标上。只看位置，不读内容 */
-    private boolean atLeftEdge() {
+    /** 焦点在桌面第一排的图标上就返回它，否则 null。只看位置，不读内容 */
+    private android.view.accessibility.AccessibilityNodeInfo topRowFocus() {
         android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || !Lang.HOME.contentEquals(String.valueOf(root.getPackageName()))) return false;
+        if (root == null || !Lang.HOME.contentEquals(String.valueOf(root.getPackageName()))) return null;
         android.view.accessibility.AccessibilityNodeInfo n = focused(root, new int[]{300});
-        if (n == null) { Log.i("HangulGuard", "左键：没找到焦点"); return false; }
+        return n != null && topRow(bounds(n)) ? n : null;
+    }
+
+    private static android.graphics.Rect bounds(android.view.accessibility.AccessibilityNodeInfo n) {
         android.graphics.Rect r = new android.graphics.Rect();
         n.getBoundsInScreen(r);
+        return r;
+    }
+
+    /** 有图标那么宽，而且在首页停着时第一排的高度；顶上的状态栏按钮、控制中心和翻下去的列表都不算 */
+    private boolean topRow(android.graphics.Rect r) {
         int w = getResources().getDisplayMetrics().widthPixels;
-        Log.i("HangulGuard", "左键焦点 " + r);
-        // 图标才算：靠左、有图标那么宽。首页停着时第一排在屏幕下半部分，顶上的状态栏按钮和翻下去的列表不管
-        return r.left < w * 0.08 && r.width() > w * 0.1 && r.width() < w * 0.3 && r.top > w * 0.35 && r.top < w * 0.45;
+        return r.width() > w * 0.1 && r.width() < w * 0.3 && r.top > w * 0.35 && r.top < w * 0.45;
+    }
+
+    /** 已经在最左边：把焦点送到同一排最右边。桌面自己到头是停住的。返回是否接管了这次按键 */
+    private boolean wrap(android.view.accessibility.AccessibilityNodeInfo at) {
+        int w = getResources().getDisplayMetrics().widthPixels;
+        android.view.accessibility.AccessibilityNodeInfo row = at.getParent(), last = null;
+        if (bounds(at).left > w * 0.08 || row == null) return false;
+        int far = bounds(at).left;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            android.view.accessibility.AccessibilityNodeInfo c = row.getChild(i);
+            if (c == null || !c.isFocusable()) continue;
+            android.graphics.Rect r = bounds(c);
+            if (topRow(r) && r.left > far) { far = r.left; last = c; }
+        }
+        return last != null && last.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS);
     }
 
     /** 桌面整块是画出来的，系统的 findFocus 只给到外层画布，所以往里找最深的那个焦点。left 是最多看几个节点 */
@@ -185,12 +207,12 @@ public class KeyGuard extends AccessibilityService {
         return n.isFocused() ? n : null;
     }
 
-    private boolean sidebar() {
+    private void sidebar() {
+        if (!front.equals(Lang.HOME)) return; // 这两秒里已经去了别处
         try {
             startActivity(new Intent().setClassName("cn.formovie.fengos.settings", "cn.formovie.fengos.settings.ui.activity.MainActivity")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-            return true;
-        } catch (RuntimeException e) { Log.w("HangulGuard", "打不开设置栏", e); return false; }
+        } catch (RuntimeException e) { Log.w("HangulGuard", "打不开设置栏", e); }
     }
 
     private void clean() {
@@ -232,8 +254,13 @@ public class KeyGuard extends AccessibilityService {
             return true;
         }
         if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) {
-            // 桌面第一排最左边再按左：直接拉出侧边设置栏，不用长按菜单键
-            if (first) leftMine = front.equals(Lang.HOME) && !dreaming && atLeftEdge() && sidebar();
+            // 短按照常移动，在最左边再按就绕到最右边；在第一排按住两秒，拉出侧边设置栏
+            ui.removeCallbacks(sidebar);
+            if (first) {
+                leftMine = false;
+                android.view.accessibility.AccessibilityNodeInfo at = front.equals(Lang.HOME) && !dreaming ? topRowFocus() : null;
+                if (at != null) { ui.postDelayed(sidebar, 2000); leftMine = wrap(at); }
+            }
             return leftMine;
         }
         if (e.getKeyCode() == KEYCODE_VOICE) {
