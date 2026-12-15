@@ -2,6 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { ROOT, CACHE_DIR, diskPath } from './cache.js';
 import { smartFetch, safeUrl, proxyStatus } from './net.js';
 import * as vod from './sources.js';
@@ -204,8 +205,21 @@ async function route(req, res) {
     if (p === '/love/album') return json(res, 200, { items: album() });
     const name = decodeURIComponent(p.slice(12));
     if (!album().includes(name)) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(name).toLowerCase()] || 'image/jpeg', 'cache-control': 'private, max-age=86400' });
-    return fs.createReadStream(path.join(ALBUM, name)).pipe(res);
+    // 投影仪内存小，照片墙和全屏都不给原图：按宽度缩好存缓存，sips 是 macOS 自带的
+    const w = [480, 1280].includes(Number(q('w'))) ? Number(q('w')) : 0;
+    let src = path.join(ALBUM, name);
+    if (w) {
+      const small = path.join(CACHE_DIR, 'album', `${w}-${Math.round(fs.statSync(src).mtimeMs)}-${name.replace(/\.\w+$/, '')}.jpg`);
+      if (!fs.existsSync(small)) {
+        fs.mkdirSync(path.dirname(small), { recursive: true });
+        const tmp = `${small}.${process.pid}.${Math.random().toString(36).slice(2)}.jpg`;
+        const ok = await new Promise((done) => execFile('/usr/bin/sips', ['-Z', String(w), '-s', 'format', 'jpeg', '-s', 'formatOptions', '82', src, '--out', tmp], (e) => done(!e)));
+        if (ok && fs.existsSync(tmp)) fs.renameSync(tmp, small);
+      }
+      if (fs.existsSync(small)) src = small;
+    }
+    res.writeHead(200, { 'content-type': w ? 'image/jpeg' : TYPES[path.extname(name).toLowerCase()] || 'image/jpeg', 'cache-control': 'private, max-age=86400' });
+    return fs.createReadStream(src).pipe(res);
   }
   for (const [pre, dir] of Object.entries(DIRS)) {
     if (p.startsWith(pre)) return file(res, dir + p.slice(pre.length).replace(/\.\.+/g, ''), pre !== '/love/');
