@@ -7,6 +7,7 @@ launchd 盯着文件夹，图变了就自动同步。手动：sync.py now（同�
 """
 import hashlib, json, pathlib, shutil, subprocess, sys, time
 from PIL import Image, ImageDraw, ImageFilter
+import tg
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = pathlib.Path.home() / 'Pictures/投影仪贴图'
@@ -103,16 +104,29 @@ def style(f): return int(hashlib.md5(f.name.encode()).hexdigest(), 16) % 5  # �
 def files(d): return sorted(f for f in (SRC / d).iterdir() if f.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp') and not f.name.startswith('.'))
 
 
-if __name__ == '__main__':
-    sets = {'photo': (files('照片'), lambda f: polaroid(f, style(f))), 'chiikawa': (files('吉伊卡哇'), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f))}
-    sig = hashlib.md5(''.join(f'{f}{f.stat().st_size}{int(f.stat().st_mtime)}' for fs in [v[0] for v in sets.values()] + [sorted(TMP.glob('tile/*')), sorted(TMP.glob('xmas/*')), [TMP / 'config.json', pathlib.Path(__file__)]] for f in fs).encode()).hexdigest()
-    force = 'now' in sys.argv[1:]
-    if not force and STATE.exists() and STATE.read_text() == sig: sys.exit()
+def connect():
+    global dev
     try: ip = json.loads((ROOT / 'state/tv.json').read_text())['ip']  # 影视站记着投影仪最近的地址
     except (OSError, ValueError, KeyError): ip = CONF['ip']
     dev = f'{ip}:5555'
-    subprocess.run([ADB, 'connect', dev], capture_output=True, timeout=20)
-    if adb('get-state').stdout.strip() != 'device': sys.exit('投影仪没开，下次再同步' if force else 0)
+    try:
+        subprocess.run([ADB, 'connect', dev], capture_output=True, timeout=20)
+        return adb('get-state').stdout.strip() == 'device'
+    except subprocess.TimeoutExpired: return False
+
+
+if __name__ == '__main__':
+    try:
+        n = tg.fetch()
+        if n: print(time.strftime('%F %T'), f'群里收到 {n} 张照片')
+    except Exception as e: print(time.strftime('%F %T'), '群里的照片这次没收成，下次再试：', e)
+    online = connect()
+    mine = tg.pull(adb) if online else []
+    sets = {'photo': (files('照片'), lambda f: polaroid(f, style(f))), 'chiikawa': (files('吉伊卡哇'), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f))}
+    sig = hashlib.md5(''.join(f'{f}{f.stat().st_size}{int(f.stat().st_mtime)}' for fs in [v[0] for v in sets.values()] + [sorted(TMP.glob('tile/*')), sorted(TMP.glob('xmas/*')), [TMP / 'config.json', pathlib.Path(__file__)]] for f in fs).encode()).hexdigest()
+    force = 'now' in sys.argv[1:]
+    if not force and STATE.exists() and STATE.read_text() == sig: tg.clean(adb, mine); sys.exit()
+    if not online: sys.exit('投影仪没开，下次再同步' if force else 0)
     out = TMP / 'stickers'; shutil.rmtree(out, ignore_errors=True)
     for name, (fs, make) in sets.items():
         (out / name).mkdir(parents=True)
@@ -121,7 +135,8 @@ if __name__ == '__main__':
     if (TMP / 'xmas').is_dir(): shutil.copytree(TMP / 'xmas', out / 'xmas')  # 圣诞壁纸：15.jpg 到 26.jpg，按日期用
     (out / 'config.json').write_text(json.dumps({'token': CONF['token'], 'first': CONF.get('first', {})}))
     adb('shell', f'rm -rf {DEST}; mkdir -p {DEST}')
-    r = adb('push', f'{out}/.', DEST, check=True)
+    adb('push', f'{out}/.', DEST, check=True)
+    tg.clean(adb, mine)
     adb('shell', 'am broadcast -a site.leolee.STICKERS')
     STATE.write_text(sig)
     print(time.strftime('%F %T'), '已同步：' + '，'.join(f'{k} {len(v[0])} 张' for k, v in sets.items()))

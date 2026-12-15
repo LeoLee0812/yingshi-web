@@ -128,6 +128,10 @@ class Stickers {
         List<File> all = new ArrayList<>(), out = new ArrayList<>();
         if (fs != null) Collections.addAll(all, fs);
         Collections.shuffle(all, rnd);
+        if (kind.equals("photo")) { // 刚从群里收到、电脑还没搬走的排最前面，没贴过的先贴
+            File[] tg = new File(dir.getParentFile(), "tg/photo").listFiles((d, f) -> f.endsWith(".png"));
+            if (tg != null) for (File f : tg) all.add(0, f);
+        }
         String seen = sp.getString("seen_" + kind, "");
         for (File f : all) if (out.size() < n && !seen.contains(f.getName())) out.add(f);
         if (out.size() < n) { // 这一副发完了，重新洗，但别跟刚补进来的重复

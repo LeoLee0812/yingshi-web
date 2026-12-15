@@ -73,6 +73,8 @@ bash tv-app/build.sh                            # 不用 Gradle，产物 tv-app/
 
 贴图壁纸（`tv-stickers/` + `tv-clean/` 的 `Stickers.java`）：`~/Pictures/投影仪贴图/` 下「照片」做成五种相框，「吉伊卡哇」自动抠图加白边（文件名带「卡片」的做成相框），由 `sync.py` 推到投影仪图库；`bash tv-stickers/install.sh` 让它盯着文件夹自动同步。选图、摆放、传给 Aerial 桌面都在投影仪上做：底图每天一张（12 月 1 到 26 日用图库里的圣诞图，平时用必应），4 张照片 + 2 张吉伊卡哇半小时换一轮，抽完一遍才重新洗。
 
+群里发照片自动上桌面（可选）：建一个 Telegram 机器人，关掉隐私模式后拉进群，在 `.cache/stickers/telegram.json` 写 `{"token": "机器人密钥", "chat": 群号}`（权限设 600）。电脑（`tv-stickers/tg.py`，每 10 分钟）和投影仪（`tv-clean` 的 `TgPhotos.java`，停在桌面时每 5 分钟）都会去取，因为机器人的消息只留 24 小时；取到的照片进贴图图库和相册，两边不会重复。
+
 相册：`~/Pictures/我们的相册/` 里有照片时，`/love/album` 提供给影视里的相册页，只认本机和投影仪的地址；目录可用环境变量 `YS_ALBUM` 改。
 
 私人主题：本机有 `web/love/` 目录（`love.js`、`love.css`）时首页自动挂上，没有就是默认白底；该目录不进仓库。
