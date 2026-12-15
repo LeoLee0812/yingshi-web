@@ -279,7 +279,9 @@ function imdbFind(names, year, tv) {
 // 片长 dur 和字幕最后一句 last 对不上时，试常见的帧率换算；返回缩放比例，都不合理返回 0
 function fitScale(dur, last) {
   if (!last) return 1;
-  const ok = (k) => { const g = dur - last * k; return g >= -20 && g <= 900; };
+  // 字幕比视频长一点不算错：采集站片源常把片尾字幕掐掉一两分钟。容差按时长的 2.5% 算，
+  // 真正的 PAL 版（快 4%）一集也会差出 110 秒以上，仍能和「掐片尾」区分开
+  const ok = (k) => { const g = dur - last * k; return g >= -Math.max(20, dur * 0.025) && g <= 900; };
   for (const k of [1, 23.976 / 25, 25 / 23.976, 24 / 25, 25 / 24]) if (ok(k)) return k;
   return 0;
 }
@@ -311,7 +313,9 @@ export async function opensubs({ info, ep = 1, dur = 0, lang = 'kor' }) {
     const k = fitScale(dur, lastTs(x.SubLastTS));
     if (!k) return { k: 1, score: -1e9 };
     const gap = dur - lastTs(x.SubLastTS) * k;
-    return { k, score: -Math.abs(gap - 180) * 10 - (k === 1 ? 0 : 500) + Math.log10(n + 1) * 50 };
+    // 影院偷拍版（CAM/TS）时间轴和正片对不上，能不用就不用
+    const cam = /\b(HD)?(CAM|TS|TC|TELESYNC|TELECINE)(RIP)?\b|HDTS|枪版/i.test(String(x.MovieReleaseName || '') + ' ' + String(x.SubFileName || ''));
+    return { k, score: -Math.abs(gap - 180) * 10 - (k === 1 ? 0 : 500) + Math.log10(n + 1) * 50 - (cam ? 1e6 : 0) };
   };
   cands = cands.map((x) => ({ x, ...pick(x) })).sort((a, b) => b.score - a.score);
   for (const { x, k } of cands.slice(0, 3)) {

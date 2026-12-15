@@ -1,13 +1,17 @@
-// AI 韩语字幕（字幕组、字幕库都没有时兜底），边做边出：
-// 从当前播放位置开始，ffmpeg 把音轨按 60 秒一段切出来 → whisper.cpp 逐段识别 → OpenLux 翻成韩语 → 追加给前端
+// AI 韩语字幕，边做边出，两条路：
+// 1. 片源烧着中文字幕（国内片源大多是）：截字幕区本机识别 → 智谱翻成韩语，20 秒一段，几秒出第一句（见 ocrsub.js）
+// 2. 没有中文字幕：ffmpeg 把音轨按 60 秒一段切出来 → whisper.cpp 逐段识别 → 翻成韩语
+// 都是从当前播放位置开始往后做，做完一段就追加给前端
 // 每段结果单独落盘，换线路/跳进度/重启服务都不用重做；同一时间只跑一个任务，开新的就停旧的
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import { smartFetch, getText } from './net.js';
 import { CACHE_DIR, sha1 } from './cache.js';
 import { duration, filterAds, fixTs } from './hls.js';
+import { OCR_CHUNK, ocrChunk, hasBurnedSubs, translateZh, sameLine } from './ocrsub.js';
 
 const CHUNK = 60;
 export const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), '.cache/whisper-cpp/ggml-large-v3-turbo-q5_0.bin');
@@ -25,8 +29,23 @@ const chunkFile = (id, s) => path.join(dirOf(id), `c${String(s).padStart(6, '0')
 
 const jobs = new Map();
 let active = null;
+// 被看片的人挤掉的后台任务（预翻下一集），前台空闲后自动续上
+const parked = new Map();
+// 任务被打断（重启、换集）会留下没删的临时切片和截图：启动时清一遍
+try {
+  const root = path.join(CACHE_DIR, 'aisub');
+  for (const d of fs.existsSync(root) ? fs.readdirSync(root) : []) fs.rmSync(path.join(root, d, 'fast'), { recursive: true, force: true });
+} catch {}
+setInterval(() => {
+  if (active && active.state === 'running') return;
+  const [id, p] = parked.entries().next().value || [];
+  if (!id) return;
+  parked.delete(id);
+  if (!fs.existsSync(allFile(id))) startAiSub({ ...p, from: 0, background: true });
+}, 15000).unref();
 
-export const aiId = (url) => sha1(`${url}|ko`);
+// v2：改成优先看中文硬字幕，旧的听音频缓存不再复用
+export const aiId = (url) => sha1(`${url}|ko|v2`);
 
 export function aiStatus(id, since = 0) {
   if (fs.existsSync(allFile(id))) {
@@ -38,23 +57,30 @@ export function aiStatus(id, since = 0) {
   job.seen = Date.now();
   return {
     id, state: job.state, stage: job.stage, pos: job.pos, error: job.error,
-    progress: job.total ? Math.min(1, job.covered.size * CHUNK / job.total) : 0,
+    mode: job.mode, progress: job.total ? Math.min(1, job.covered.size * (job.chunk || CHUNK) / job.total) : 0,
     total: job.cues.length, cues: job.cues.slice(since),
   };
 }
 
-export function startAiSub({ url, lang = 'auto', from = 0, title = '', port }) {
+export function startAiSub({ url, lang = 'auto', from = 0, title = '', port, background = false }) {
   const id = aiId(url);
   if (fs.existsSync(allFile(id))) return { id, state: 'done' };
   const at = Math.max(0, Math.floor((Number(from) || 0) / CHUNK) * CHUNK);
   const old = jobs.get(id);
   // 同一集已经在跑：要的位置就在它正在做的范围里就不动，否则从新位置重来（做过的段有缓存）
   if (old?.state === 'running' && at >= old.pos - CHUNK && at <= old.pos + 2 * CHUNK) return { id, state: 'running' };
+  // 后台批量任务（background）优先级最低：有人正在看片时不去抢，直接回「忙」让它等会儿再来；
+  // 反过来有人打开片子时，正在跑的批量任务会被停掉让路
+  if (background && active && active !== old && active.state === 'running' && !active.background
+    && Date.now() - active.seen < 60e3) return { id, state: 'busy' };
   if (old?.state === 'running') stop(old);
-  if (active && active !== old && active.state === 'running') stop(active);
+  if (active && active !== old && active.state === 'running') {
+    if (active.background) parked.set(active.id, { url: active.url, lang: active.lang, title: active.title, port });
+    stop(active);
+  }
   const job = {
-    id, url, lang, title, from: at, pos: at, state: 'running', stage: 'download', cues: old?.cues || [], covered: old?.covered || new Set(),
-    procs: new Set(), seen: Date.now(), cancelled: false, context: [],
+    id, url, lang, title, from: at, rawFrom: Math.max(0, Number(from) || 0), pos: at, state: 'running', stage: 'download', cues: old?.cues || [], covered: old?.covered || new Set(),
+    procs: new Set(), seen: Date.now(), cancelled: false, context: [], background,
   };
   jobs.set(id, job);
   active = job;
@@ -88,10 +114,21 @@ function sh(job, bin, args) {
 }
 
 async function run(job, port) {
-  if (!fs.existsSync(MODEL)) throw new Error(`缺少 whisper 模型：${MODEL}`);
   const pl = await mediaPlaylist(job.url).catch(() => null);
   job.total = pl?.total || (await duration(job.url).catch(() => 0));
   const fast = pl && !pl.enc && pl.segs.length;
+  if (fast && await pickOcr(job, pl)) return runOcr(job, pl);
+  // 听音频这条路默认下线（片源基本都烧着中文字幕，听音频又慢又容易听错）；YS_AUDIO_SUB=1 才开
+  if (process.env.YS_AUDIO_SUB !== '1') {
+    if (job.cancelled) return;
+    job.state = 'nosub';
+    job.error = '这条线路画面上没有中文字幕';
+    if (active === job) active = null;
+    return;
+  }
+  if (!fs.existsSync(MODEL)) throw new Error(`缺少 whisper 模型：${MODEL}`);
+  job.mode = 'audio';
+  job.chunk = CHUNK;
   // 先把之前做过的段读回来
   for (const f of fs.readdirSync(dirOf(job.id))) {
     const m = f.match(/^c(\d+)\.json$/);
@@ -114,6 +151,132 @@ async function run(job, port) {
   if (active === job) active = null;
 }
 
+// ---------- 看中文硬字幕这条路 ----------
+const modeFile = (id) => path.join(dirOf(id), 'mode');
+
+/** 抽查片子 20%/40%/60%/80% 处各一个切片，有两处识别出中文字幕就走这条路；结论记下来，下次不用再查 */
+async function pickOcr(job, pl) {
+  try {
+    const m = fs.readFileSync(modeFile(job.id), 'utf8').trim();
+    if (m === 'ocr') return true;
+  } catch {}
+  job.stage = 'probe';
+  const work = path.join(dirOf(job.id), 'fast');
+  fs.mkdirSync(work, { recursive: true });
+  // 当前播放位置排第一（就是马上要看的地方），再加片子里均匀的 5 处；每处拉连着的两个切片，画面够多才判得准
+  const at = (t) => pl.segs.findIndex((x) => x.start + x.dur > t);
+  const idx = [at(job.rawFrom + 2), ...[0.15, 0.3, 0.5, 0.7, 0.85].map((f) => at(pl.total * f))].filter((i) => i >= 0);
+  const samples = await Promise.all([...new Set(idx)].map(async (i, k) => {
+    try {
+      const two = pl.segs.slice(i, i + 2);
+      const ts = path.join(work, `probe${k}.ts`);
+      fs.writeFileSync(ts, Buffer.concat(await Promise.all(two.map((x) => fetchSeg(x)))));
+      return { ts, off: 0 };
+    } catch { return null; }
+  }));
+  const ok = samples.filter(Boolean);
+  const yes = ok.length ? await hasBurnedSubs({ ffmpeg: FFMPEG, samples: ok, work, procs: job.procs }).catch(() => false) : false;
+  for (const x of ok) fs.rmSync(x.ts, { force: true });
+  if (job.cancelled) return false;
+  // 只记「有」：判成没有可能是抽到的地方刚好没人说话，下次打开再查一遍
+  if (yes) {
+    // 之前按「听音频」做过的段（60 秒一段）不能混进来，清掉重做
+    for (const f of fs.readdirSync(dirOf(job.id))) if (/^c\d+\.json$/.test(f)) fs.rmSync(path.join(dirOf(job.id), f), { force: true });
+    job.cues = [];
+    job.covered = new Set();
+    fs.writeFileSync(modeFile(job.id), 'ocr');
+  }
+  return yes;
+}
+
+async function runOcr(job, pl) {
+  job.mode = 'ocr';
+  job.chunk = OCR_CHUNK;
+  job.from = Math.floor(job.rawFrom / OCR_CHUNK) * OCR_CHUNK;
+  job.pos = job.from;
+  for (const f of fs.readdirSync(dirOf(job.id))) {
+    const m = f.match(/^c(\d+)\.json$/);
+    if (!m || job.covered.has(Number(m[1]))) continue;
+    job.covered.add(Number(m[1]));
+    job.cues.push(...JSON.parse(fs.readFileSync(path.join(dirOf(job.id), f), 'utf8')));
+  }
+  await rangeOcr(job, pl, job.from, pl.total);
+  if (job.from > 0 && !job.cancelled) await rangeOcr(job, pl, 0, job.from);
+  if (job.cancelled) return;
+  if (job.covered.size >= Math.ceil(pl.total / OCR_CHUNK)) {
+    const all = [];
+    for (const c of job.cues.slice().sort((a, b) => a.start - b.start)) {
+      const p = all.at(-1);
+      if (p && c.start - p.end < 1500 && (p.text === c.text || (p.zh && c.zh && sameLine(p.zh, c.zh)))) p.end = Math.max(p.end, c.end);
+      else all.push({ ...c });
+    }
+    fs.writeFileSync(allFile(job.id), JSON.stringify(all));
+  }
+  job.state = 'done';
+  if (active === job) active = null;
+}
+
+// 下载这一段 / 识别这一段 / 翻译上一段 并行；翻译按顺序排队，前文上下文才连得上
+async function rangeOcr(job, pl, a, b) {
+  const C = OCR_CHUNK;
+  const starts = [];
+  for (let s = a; s < Math.min(b, pl.total); s += C) if (!job.covered.has(s)) starts.push(s);
+  if (!starts.length) return;
+  const work = path.join(dirOf(job.id), 'fast');
+  fs.mkdirSync(work, { recursive: true });
+  const prep = (s) => chunkTs(job, pl, s, C + 3, path.join(work, `${s}.ts`));
+  const pending = new Set();
+  let next = prep(starts[0]);
+  for (let k = 0; k < starts.length; k++) {
+    const s = starts[k];
+    const got = await next.catch((e) => { job.lastErr = e; return null; });
+    next = k + 1 < starts.length ? prep(starts[k + 1]) : null;
+    if (job.cancelled) return;
+    if (!job.background && Date.now() - job.seen > 5 * 60e3) { stop(job); return; }
+    job.pos = s;
+    if (!got) continue;
+    job.stage = 'ocr';
+    let zh = await ocrChunk({ ffmpeg: FFMPEG, ts: got.ts, off: got.off, dur: C, s, work, procs: job.procs }).catch((e) => { job.lastErr = e; return null; });
+    fs.rmSync(got.ts, { force: true });
+    if (job.cancelled) return;
+    if (!zh) continue;
+    // 上一段最后一句延续到这一段开头（上一段多截了 3 秒，已经拿到它的完整结束时间）：这里不再重复出
+    const tail = job.tails?.get(s - C);
+    if (tail && zh[0] && zh[0].start <= s + 0.6 && sameLine(tail.text, zh[0].text)) zh = zh.slice(1);
+    (job.tails ||= new Map()).set(s, zh.at(-1) || null);
+    const t = saveOcr(job, s, zh).catch((e) => { job.lastErr = e; }).finally(() => pending.delete(t));
+    pending.add(t);
+    if (pending.size >= 3) await Promise.race(pending);
+  }
+  await Promise.all(pending);
+  if (!job.covered.size && job.lastErr) throw job.lastErr;
+}
+
+async function saveOcr(job, s, zh) {
+  const ko = zh.length ? await translateZh(job, zh.map((x) => x.text)) : [];
+  if (job.cancelled) return;
+  // top：画面上烧录字幕（中文行，双语时含英文行）上沿离画面顶部的比例，前端据此把韩语字幕摆在它上面
+  const cues = zh.map((x, i) => ({ start: Math.round(x.start * 1000), end: Math.round(x.end * 1000), text: ko[i], zh: x.text, ...(x.top != null ? { top: x.top } : {}) }))
+    .filter((c) => c.text);
+  fs.writeFileSync(chunkFile(job.id, s), JSON.stringify(cues));
+  job.cues.push(...cues);
+  job.covered.add(s);
+}
+
+/** 并发拉一段对应的切片拼成一个 ts；返回文件和这段起点在里面的偏移 */
+async function chunkTs(job, pl, s, len, ts) {
+  const segs = pl.segs.filter((x) => x.start < s + len && x.start + x.dur > s);
+  if (!segs.length) return null;
+  const bufs = new Array(segs.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (i < segs.length && !job.cancelled) { const k = i++; bufs[k] = await fetchSeg(segs[k]); }
+  }));
+  if (job.cancelled) return null;
+  fs.writeFileSync(ts, Buffer.concat(bufs));
+  return { ts, off: Math.max(0, s - segs[0].start) };
+}
+
 // 去广告后的分片表（时间轴和播放器看到的一致）
 export async function mediaPlaylist(url) {
   let { text, url: u } = await getText(url, { prefer: 'direct', timeout: 12000 });
@@ -126,21 +289,50 @@ export async function mediaPlaylist(url) {
   let t = 0;
   let d = 0;
   let enc = false;
+  let key = null; // AES-128 整片加密：自己拉密钥解，不算「加密走不了」
+  let seq = Number((f.text.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/) || [])[1]) || 0;
   for (const raw of f.text.split(/\r?\n/)) {
     const l = raw.trim();
-    if (l.startsWith('#EXT-X-KEY') && !/METHOD=NONE/.test(l)) enc = true;
+    if (l.startsWith('#EXT-X-KEY')) {
+      const method = (l.match(/METHOD=([^,]+)/) || [])[1];
+      const uri = (l.match(/URI="([^"]+)"/) || [])[1];
+      const iv = (l.match(/IV=0x([0-9a-f]+)/i) || [])[1];
+      if (!method || method === 'NONE') key = null;
+      else if (method === 'AES-128' && uri) key = { uri: new URL(uri, u).href, iv: iv || null };
+      else enc = true; // SAMPLE-AES 之类：交给 ffmpeg 老路
+    }
     if (l.startsWith('#EXT-X-MAP')) enc = true; // fMP4 也走 ffmpeg 老路
     if (l.startsWith('#EXTINF:')) d = parseFloat(l.slice(8)) || 0;
-    else if (l && !l.startsWith('#')) { segs.push({ url: new URL(l, u).href, start: t, dur: d }); t += d; }
+    else if (l && !l.startsWith('#')) { segs.push({ url: new URL(l, u).href, start: t, dur: d, key, seq }); t += d; seq++; }
   }
   return { segs, total: t, enc };
 }
 
-export async function fetchSeg(url) {
+const keyCache = new Map();
+async function aesKey(uri) {
+  if (!keyCache.has(uri)) {
+    keyCache.set(uri, (async () => Buffer.from(await (await smartFetch(uri, { prefer: 'direct', timeout: 15000 })).arrayBuffer()))());
+    keyCache.get(uri).catch(() => keyCache.delete(uri));
+  }
+  return keyCache.get(uri);
+}
+
+/** 拉一个切片：传字符串就是地址；传分片对象的话，带 AES-128 密钥的会顺手解密 */
+export async function fetchSeg(x) {
+  const seg = typeof x === 'string' ? { url: x } : x;
   for (let i = 0; ; i++) {
     try {
-      const r = await smartFetch(url, { prefer: 'direct', timeout: 30000 });
-      return fixTs(Buffer.from(await r.arrayBuffer()));
+      const r = await smartFetch(seg.url, { prefer: 'direct', timeout: 30000 });
+      let buf = Buffer.from(await r.arrayBuffer());
+      if (seg.key) {
+        const k = await aesKey(seg.key.uri);
+        const iv = Buffer.alloc(16);
+        if (seg.key.iv) Buffer.from(seg.key.iv.padStart(32, '0'), 'hex').copy(iv);
+        else iv.writeUInt32BE(seg.seq >>> 0, 12);
+        const dc = crypto.createDecipheriv('aes-128-cbc', k, iv);
+        buf = Buffer.concat([dc.update(buf), dc.final()]);
+      }
+      return fixTs(buf);
     } catch (e) {
       if (i >= 2) throw e;
     }
@@ -154,7 +346,7 @@ async function chunkWav(job, pl, s, wav) {
   const bufs = new Array(segs.length);
   let i = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
-    while (i < segs.length && !job.cancelled) { const k = i++; bufs[k] = await fetchSeg(segs[k].url); }
+    while (i < segs.length && !job.cancelled) { const k = i++; bufs[k] = await fetchSeg(segs[k]); }
   }));
   if (job.cancelled) return null;
   const ts = wav.replace(/\.wav$/, '.ts');
@@ -181,7 +373,7 @@ async function rangeFast(job, pl, a, b) {
     const wav = await next.catch((e) => { job.lastErr = e; return null; });
     next = k + 1 < starts.length ? prep(starts[k + 1]) : null;
     if (job.cancelled) return;
-    if (Date.now() - job.seen > 5 * 60e3) { stop(job); return; }
+    if (!job.background && Date.now() - job.seen > 5 * 60e3) { stop(job); return; }
     job.pos = s;
     if (!wav) continue;
     job.stage = 'transcribe';
@@ -235,7 +427,7 @@ async function range(job, port, a, b) {
     if (s >= b) break;
     job.pos = s;
     // 没人看了（5 分钟没来拿进度）就停，省电
-    if (Date.now() - job.seen > 5 * 60e3) { stop(job); return; }
+    if (!job.background && Date.now() - job.seen > 5 * 60e3) { stop(job); return; }
     if (!job.covered.has(s)) {
       job.stage = 'transcribe';
       const segs = await transcribe(job, file(k));

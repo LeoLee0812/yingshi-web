@@ -25,7 +25,7 @@ function run(bin, args) {
 async function hear(pl, s, dir) {
   const segs = pl.segs.filter((x) => x.start < s + WIN && x.start + x.dur > s);
   if (!segs.length) return [];
-  const bufs = await Promise.all(segs.map((x) => fetchSeg(x.url)));
+  const bufs = await Promise.all(segs.map((x) => fetchSeg(x)));
   const ts = path.join(dir, `${s}.ts`);
   const wav = path.join(dir, `${s}.wav`);
   fs.writeFileSync(ts, Buffer.concat(bufs));

@@ -73,9 +73,18 @@ function wav(pcm) {
 // ---------- 一次收音 ----------
 let cur = null;
 
+// 录音进程是麦克风小应用拉起来的 ffmpeg，服务重启时不会跟着退出，曾经连录 3 天写满 6GB。
+// 所以：服务启动时、每次开录前都把残留的录音进程杀掉；每次录音最多 20 秒，到点不管怎样都关掉。
+function killStrayRecorders() {
+  execFile('/usr/bin/pkill', ['-f', 'voice\\.pcm'], () => {});
+}
+killStrayRecorders();
+
 export async function start() {
   if (cur) return { state: 'listening' };
+  killStrayRecorders();
   const job = (cur = { pcm: [], levels: [], speechAt: -1, lastLoud: -1, done: false, ff: null });
+  job.cap = setTimeout(() => { if (!job.done) stop(); killStrayRecorders(); setTimeout(() => fs.rmSync(path.join(CACHE_DIR, 'voice.pcm'), { force: true }), 1000); }, 20000);
   notify({ voice: 'listening' });
   whisperUp().catch(() => {}); // 边录边把模型热起来
   const mic = await pickMic();
@@ -134,6 +143,7 @@ function fail(job, reason) {
   if (job.done) return;
   job.done = true;
   job.ff?.kill('SIGKILL');
+  killStrayRecorders();
   if (cur === job) cur = null;
   notify({ voice: 'error', reason });
 }
@@ -154,6 +164,8 @@ export async function stop() {
   job.done = true;
   cur = null;
   job.ff?.kill('SIGKILL');
+  killStrayRecorders();
+  setTimeout(() => fs.rmSync(path.join(CACHE_DIR, 'voice.pcm'), { force: true }), 1000);
   console.log(`[voice] 结束 帧数=${job.pcm.length} 开口=${job.speechAt} 最后出声=${job.lastLoud} 音量=${job.levels.slice(0, 40).map((x) => Math.round(x)).join(',')}`);
   if (job.speechAt < 0) { notify({ voice: 'done', text: '' }); return; }
   notify({ voice: 'thinking' });

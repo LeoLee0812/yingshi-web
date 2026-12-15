@@ -114,7 +114,12 @@ export async function filterAds(text, base) {
   // 保险：判定掉的超过总时长 15% 就不信启发式，原样保留
   if (blockRemoved > total * 0.15) { flags.fill(false); blockRemoved = 0; }
   removed += blockRemoved;
-  if (!removed) return { text, removed: 0, total };
+  // 肥猫规则在最前面直接从文本里删掉的广告（比如暴风插在正片中间的 adjump 广告）也要算上，
+  // 之前只数后面两步删的，规则删过的列表被当成「没广告」原样丢回去了
+  const infSum = (x) => (x.match(/#EXTINF:([\d.]+)/g) || []).reduce((a, m) => a + parseFloat(m.slice(8)), 0);
+  const ruleRemoved = Math.max(0, infSum(text) - infSum(t));
+  if (!removed && !ruleRemoved) return { text, removed: 0, total };
+  removed += ruleRemoved;
 
   const out = [...head];
   let emittedKey = null;
