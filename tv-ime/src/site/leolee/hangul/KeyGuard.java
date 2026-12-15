@@ -23,6 +23,7 @@ import android.widget.Toast;
  * - 主页键：直接回 Aerial。固件写死了主页键只认自带桌面，不拦就会先闪一下旧桌面的升级页
  * - 语音键：正在打韩语或有 App 在听写时，按住说话、松开出字。遥控器只有按住语音键才送声音
  * - 「全部应用」键：在韩语键盘和中文输入法之间切换，连按两下清内存。它原来打开的旧桌面已经停用，按了没反应
+ * - 左键：桌面第一排最左边再按左，拉出侧边设置栏
  * 另外负责每次开机弹一次语言选择，以及到点启动屏保（固件到点只喊自带的那个，不走安卓标准屏保）。
  */
 public class KeyGuard extends AccessibilityService {
@@ -32,6 +33,7 @@ public class KeyGuard extends AccessibilityService {
     private Festive festive;
     private Toast toast;
     private long lastApps;
+    private boolean leftMine;
     private String front = "";
     private final Runnable ask = this::ask;
 
@@ -101,7 +103,7 @@ public class KeyGuard extends AccessibilityService {
         // 清理提示、自己的提示这类小窗盖在桌面上时，装饰不用撤
         if (festive != null) { if (Lang.HOME.equals(pkg)) festive.show(); else if (!SMALL.contains(pkg)) festive.hide(); }
         String was = front;
-        front = String.valueOf(e.getPackageName());
+        if (!SMALL.contains(pkg)) front = pkg; // 自己的盖层、提示也会报窗口变化，不能当成换了 App
         // 回到桌面：让「一键清理」看看今天的贴图壁纸换了没（换过就什么也不做）
         if (front.equals(Lang.HOME) && !was.equals(front)) { ui.removeCallbacks(wallpaper); ui.postDelayed(wallpaper, 3000); }
         if (askLanguage && Lang.HOME.contentEquals(String.valueOf(e.getPackageName()))) {
@@ -159,6 +161,38 @@ public class KeyGuard extends AccessibilityService {
         }
     }
 
+    /** 焦点是不是在桌面第一排最左边那个图标上。只看位置，不读内容 */
+    private boolean atLeftEdge() {
+        android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || !Lang.HOME.contentEquals(String.valueOf(root.getPackageName()))) return false;
+        android.view.accessibility.AccessibilityNodeInfo n = focused(root, new int[]{300});
+        if (n == null) { Log.i("HangulGuard", "左键：没找到焦点"); return false; }
+        android.graphics.Rect r = new android.graphics.Rect();
+        n.getBoundsInScreen(r);
+        int w = getResources().getDisplayMetrics().widthPixels;
+        Log.i("HangulGuard", "左键焦点 " + r);
+        // 图标才算：靠左、有图标那么宽。首页停着时第一排在屏幕下半部分，顶上的状态栏按钮和翻下去的列表不管
+        return r.left < w * 0.08 && r.width() > w * 0.1 && r.width() < w * 0.3 && r.top > w * 0.35 && r.top < w * 0.45;
+    }
+
+    /** 桌面整块是画出来的，系统的 findFocus 只给到外层画布，所以往里找最深的那个焦点。left 是最多看几个节点 */
+    private static android.view.accessibility.AccessibilityNodeInfo focused(android.view.accessibility.AccessibilityNodeInfo n, int[] left) {
+        if (n == null || left[0]-- <= 0) return null;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            android.view.accessibility.AccessibilityNodeInfo f = focused(n.getChild(i), left);
+            if (f != null) return f;
+        }
+        return n.isFocused() ? n : null;
+    }
+
+    private boolean sidebar() {
+        try {
+            startActivity(new Intent().setClassName("cn.formovie.fengos.settings", "cn.formovie.fengos.settings.ui.activity.MainActivity")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            return true;
+        } catch (RuntimeException e) { Log.w("HangulGuard", "打不开设置栏", e); return false; }
+    }
+
     private void clean() {
         ui.postDelayed(this::dress, 6000); // 清理完再确认一遍装饰还在
 
@@ -196,6 +230,11 @@ public class KeyGuard extends AccessibilityService {
                 toast.show();
             }
             return true;
+        }
+        if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) {
+            // 桌面第一排最左边再按左：直接拉出侧边设置栏，不用长按菜单键
+            if (first) leftMine = front.equals(Lang.HOME) && !dreaming && atLeftEdge() && sidebar();
+            return leftMine;
         }
         if (e.getKeyCode() == KEYCODE_VOICE) {
             if (first) voiceMine = Dictation.keyDown() || HangulIme.voiceKey();
