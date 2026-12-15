@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 投影仪用的韩语键盘 + 语言切换 + 按键守护；桌面图标打开的是韩语 / 中文选择 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="site.leolee.hangul"
+    android:versionCode="9"
+    android:versionName="1.6">
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
+    <!-- 切换输入法和系统语言要用，装好后用 adb 授权一次 -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.CHANGE_CONFIGURATION" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- 语音输入：录遥控器麦克风，只发给局域网里自己的电脑识别 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <application android:usesCleartextTraffic="true" android:label="@string/app_name" android:icon="@drawable/banner" android:banner="@drawable/banner">
+        <service
+            android:name=".HangulIme"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/method" />
+        </service>
+        <service
+            android:name=".KeyGuard"
+            android:label="@string/guard"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/guard" />
+        </service>
+        <service
+            android:name=".VoiceService"
+            android:label="@string/app_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".LanguageActivity"
+            android:label="@string/lang"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:configChanges="locale|layoutDirection|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+    <instrumentation android:name=".SelfTest" android:targetPackage="site.leolee.hangul" />
+</manifest>

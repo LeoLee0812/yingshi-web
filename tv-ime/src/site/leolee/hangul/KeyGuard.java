@@ -1,0 +1,220 @@
+package site.leolee.hangul;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.ServiceConnection;
+import android.content.SharedPreferences;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.KeyEvent;
+import android.view.accessibility.AccessibilityEvent;
+import android.widget.Toast;
+
+/**
+ * 按键守护（无障碍服务），比系统更早拿到遥控器按键：
+ * - 主页键：直接回 Aerial。固件写死了主页键只认自带桌面，不拦就会先闪一下旧桌面的升级页
+ * - 语音键：正在打韩语或有 App 在听写时，按住说话、松开出字。遥控器只有按住语音键才送声音
+ * - 「全部应用」键：在韩语键盘和中文输入法之间切换，连按两下清内存。它原来打开的旧桌面已经停用，按了没反应
+ * 另外负责每次开机弹一次语言选择，以及到点启动屏保（固件到点只喊自带的那个，不走安卓标准屏保）。
+ */
+public class KeyGuard extends AccessibilityService {
+    private static final int KEYCODE_VOICE = KeyEvent.KEYCODE_VOICE_ASSIST;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private boolean askLanguage, dreaming, voiceMine;
+    private Festive festive;
+    private Toast toast;
+    private long lastApps;
+    private String front = "";
+    private final Runnable ask = this::ask;
+
+    private final ServiceConnection korean = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName n, IBinder b) { ui.postDelayed(release, 60000); }
+        @Override public void onServiceDisconnected(ComponentName n) { }
+    };
+
+    /** 活干完就松手，别占着内存 */
+    private final Runnable release = this::release;
+
+    private void release() {
+        ui.removeCallbacks(release);
+        try { unbindService(korean); } catch (IllegalArgumentException ignored) { }
+    }
+
+    /** 叫「一键清理」干活（它有本机 ADB 通道）：boot 给桌面和设置栏加韩语，language 让设置栏换语言。没装就算了 */
+    private void helper(String what) {
+        release();
+        bindService(new Intent(what).setClassName("site.leolee.clean", "site.leolee.clean.KoreanService"), korean, BIND_AUTO_CREATE);
+    }
+
+    private final BroadcastReceiver events = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            String a = String.valueOf(i.getAction());
+            if (a.equals(Intent.ACTION_DREAMING_STARTED)) { dreaming = true; if (festive != null) festive.hide(); }
+            else if (a.equals(Intent.ACTION_DREAMING_STOPPED)) { dreaming = false; if (festive != null && front.equals(Lang.HOME)) festive.show(); }
+            else if (a.equals("site.leolee.FESTIVE")) { if (i.getBooleanExtra("on", true)) dress(); else festive.hide(); } // 调试用
+            else if (a.equals("site.leolee.STICKERS")) stickers("now"); // 电脑同步完图库
+            else if (a.equals("site.leolee.THEME")) stickers("theme:" + i.getIntExtra("n", 0)); // 影视里选了主题
+            else if (a.equals(Intent.ACTION_LOCALE_CHANGED)) helper("language");
+            else if (a.equals(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)) {
+                if ("screensaver".equals(i.getStringExtra("reason"))) dream();
+            } else { askLanguage = true; ui.postDelayed(ask, 1500); } // 待机式关机再开机
+        }
+    };
+
+    @Override
+    protected void onServiceConnected() {
+        festive = new Festive(this);
+        ui.postDelayed(this::dress, 1500); // 服务重启时人可能已经停在桌面上，等不到窗口事件
+        IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
+        f.addAction(Intent.ACTION_DREAMING_STOPPED);
+        f.addAction(Intent.ACTION_LOCALE_CHANGED);
+        f.addAction("site.leolee.STICKERS");
+        f.addAction("site.leolee.THEME");
+        f.addAction("site.leolee.FESTIVE");
+        f.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+        f.addAction("fengos.intent.action.ACTION_FAST_BOOT");
+        registerReceiver(events, f);
+        helper("boot");
+        // 系统每次真正开机都会把 BOOT_COUNT 加一，靠它区分「刚开机」和「服务被系统重启」
+        int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+        SharedPreferences sp = getSharedPreferences("guard", MODE_PRIVATE);
+        int seen = sp.getInt("boot", -1);
+        sp.edit().putInt("boot", boot).apply();
+        if (seen != -1 && seen != boot) {
+            askLanguage = true;
+            ui.postDelayed(ask, 12000); // 桌面一直没出来也别干等
+        }
+    }
+
+    /** 等 Aerial 桌面先出来再弹，免得被它盖住 */
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent e) {
+        String pkg = String.valueOf(e.getPackageName());
+        // 清理提示、侧边设置栏、自己的提示这类小窗盖在桌面上时，装饰不用撤
+        if (festive != null) { if (Lang.HOME.equals(pkg)) festive.show(); else if (!SMALL.contains(pkg)) festive.hide(); }
+        String was = front;
+        front = String.valueOf(e.getPackageName());
+        // 回到桌面：让「一键清理」看看今天的贴图壁纸换了没（换过就什么也不做）
+        if (front.equals(Lang.HOME) && !was.equals(front)) { ui.removeCallbacks(wallpaper); ui.postDelayed(wallpaper, 3000); }
+        if (askLanguage && Lang.HOME.contentEquals(String.valueOf(e.getPackageName()))) {
+            ui.removeCallbacks(ask);
+            ui.postDelayed(ask, 300);
+        }
+    }
+
+    /** 无操作到点了：启动系统设置里选的屏保。接着 HDMI（玩游戏机）或正在出声时不打扰 */
+    private void dream() {
+        boolean sound = ((AudioManager) getSystemService(AUDIO_SERVICE)).isMusicActive();
+        if (dreaming || sound || front.contains("tvinput") || front.equals("site.leolee.hdmi")) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_MAIN).setClassName("com.android.systemui", "com.android.systemui.Somnambulator")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException e) {
+            Log.w("HangulGuard", "启动不了屏保", e);
+        }
+    }
+
+    private final ServiceConnection stickers = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName n, IBinder b) { ui.postDelayed(() -> unbind(this), 60000); }
+        @Override public void onServiceDisconnected(ComponentName n) { }
+    };
+
+    private static final java.util.Set<String> SMALL = new java.util.HashSet<>(java.util.Arrays.asList(
+            "site.leolee.clean", "site.leolee.hangul", "cn.formovie.fengos.settings", "com.android.systemui"));
+
+    private final Runnable wallpaper = new Runnable() {
+        @Override public void run() {
+            stickers(null);
+            // 一直停在桌面上也要按时换：隔 5 分钟看一眼，到没到半小时由它自己判断
+            ui.removeCallbacks(this);
+            if (front.equals(Lang.HOME)) ui.postDelayed(this, 5 * 60 * 1000);
+        }
+    };
+
+    private void stickers(String what) {
+        unbind(stickers);
+        bindService(new Intent(what).setClassName("site.leolee.clean", "site.leolee.clean.StickerService"), stickers, BIND_AUTO_CREATE);
+    }
+
+    private void unbind(ServiceConnection c) {
+        try { unbindService(c); } catch (IllegalArgumentException ignored) { }
+    }
+
+    /** 现在就在桌面上的话把圣诞装饰挂上 */
+    private void dress() {
+        android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root != null && festive != null && Lang.HOME.contentEquals(String.valueOf(root.getPackageName()))) {
+            festive.show();
+            front = Lang.HOME;
+            ui.removeCallbacks(wallpaper);
+            ui.postDelayed(wallpaper, 3000); // 顺便把半小时换贴图的计时接上
+        }
+    }
+
+    private void clean() {
+        ui.postDelayed(this::dress, 6000); // 清理完再确认一遍装饰还在
+
+        try {
+            startActivity(new Intent().setClassName("site.leolee.clean", "site.leolee.clean.CleanActivity")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (RuntimeException e) { Log.w("HangulGuard", "没装一键清理", e); }
+    }
+
+    private void ask() {
+        if (!askLanguage) return;
+        askLanguage = false;
+        startActivity(new Intent(this, LanguageActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+    }
+
+    @Override
+    protected boolean onKeyEvent(KeyEvent e) {
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
+        if (e.getKeyCode() == KeyEvent.KEYCODE_HOME) {
+            if (first) {
+                if (dreaming) performGlobalAction(GLOBAL_ACTION_BACK); // 先退出屏保
+                Lang.goHome(this);
+            }
+            return true;
+        }
+        if (e.getKeyCode() == KeyEvent.KEYCODE_ALL_APPS) {
+            if (first) {
+                // 连按两下：输入法切过去又切回来等于没动，顺便清内存
+                boolean twice = e.getEventTime() - lastApps < 500;
+                lastApps = twice ? 0 : e.getEventTime();
+                Boolean ko = Lang.toggleIme(this);
+                if (toast != null) toast.cancel(); // 连按时只留最后一条
+                if (twice) { clean(); return true; }
+                toast = Toast.makeText(this, ko == null ? "切换失败 / 전환 실패" : ko ? "한국어 키보드" : "中文输入法", Toast.LENGTH_SHORT);
+                toast.show();
+            }
+            return true;
+        }
+        if (e.getKeyCode() == KEYCODE_VOICE) {
+            if (first) voiceMine = Dictation.keyDown() || HangulIme.voiceKey();
+            boolean mine = voiceMine;
+            if (!down) { if (mine) Dictation.keyUp(); voiceMine = false; }
+            return mine;
+        }
+        return false;
+    }
+
+    @Override public void onInterrupt() { }
+
+    @Override
+    public void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        release();
+        if (festive != null) festive.destroy();
+        unbind(stickers);
+        try { unregisterReceiver(events); } catch (IllegalArgumentException ignored) { }
+        super.onDestroy();
+    }
+}
