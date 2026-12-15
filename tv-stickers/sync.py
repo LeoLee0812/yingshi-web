@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""把 ~/Pictures/投影仪贴图/ 里的图做成贴纸，同步到投影仪上的图库。
+
+子文件夹「照片」做成拍立得；「吉伊卡哇」自动抠图加白边（已经抠好的透明图直接用，文件名带「卡片」的整张做成拍立得）；「先不放」不同步。
+选哪几张、贴在哪由投影仪自己决定，半小时换一轮（tv-clean 的 Stickers.java），不用电脑开着。
+launchd 盯着文件夹，图变了就自动同步。手动：sync.py now（同步并立刻换一批）
+"""
+import hashlib, json, pathlib, shutil, subprocess, sys, time
+from PIL import Image, ImageDraw, ImageFilter
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SRC = pathlib.Path.home() / 'Pictures/投影仪贴图'
+TMP = ROOT / '.cache/stickers'
+CONF = json.loads((TMP / 'config.json').read_text())  # {"ip": 投影仪地址, "token": Aerial 手机设置页地址里的那段}
+STATE = TMP / 'synced'
+DEST = '/sdcard/Android/data/site.leolee.clean/files/stickers'
+ADB = shutil.which('adb') or str(pathlib.Path.home() / 'Library/Android/sdk/platform-tools/adb')
+
+
+def cutout(f):
+    im = Image.open(f).convert('RGBA')
+    if im.getchannel('A').getextrema()[0] > 200:
+        out, exe = TMP / 'cut.png', TMP / 'cut'
+        if not exe.exists(): subprocess.run(['swiftc', '-O', ROOT / 'tv-stickers/cut.swift', '-o', exe], check=True)
+        out.unlink(missing_ok=True)
+        subprocess.run([exe, f, out], capture_output=True)
+        if not out.exists(): return polaroid(f)  # 认不出主体就当照片贴
+        im = Image.open(out).convert('RGBA')
+    im = im.crop(im.getchannel('A').point(lambda v: 255 * (v > 100)).getbbox())
+    s = min(400 / im.width, 290 / im.height)
+    im = im.resize((int(im.width * s), int(im.height * s)), Image.LANCZOS)
+    p = 16
+    a = Image.new('L', (im.width + 2 * p, im.height + 2 * p))
+    a.paste(im.getchannel('A'), (p, p))
+    edge = Image.new('RGBA', a.size, (255, 255, 255, 0))
+    edge.putalpha(a.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.GaussianBlur(1.6)))
+    edge.alpha_composite(im, (p, p))
+    return edge
+
+
+def heart(size, color):
+    h = Image.new('RGBA', (160, 160)); d = ImageDraw.Draw(h)
+    d.ellipse((20, 21, 80, 81), fill=color); d.ellipse((80, 21, 140, 81), fill=color); d.polygon([(24, 66), (136, 66), (80, 135)], fill=color); d.rectangle((66, 52, 94, 80), fill=color)
+    return h.resize((size, size), Image.LANCZOS)
+
+
+def polaroid(f, style=0):
+    """照片相框，五种轮着用：经典拍立得、和纸胶带、粉色相框、胶片、邮票"""
+    im = Image.open(f).convert('RGB')
+    s = 330 / max(im.size)
+    im = im.resize((int(im.width * s), int(im.height * s)), Image.LANCZOS)
+    w, h = im.size
+    pink, white, cream = (244, 110, 140, 255), (255, 255, 255, 255), (255, 252, 246, 255)
+    if style == 2:  # 粉色圆角相框，四角小心心
+        fr = Image.new('RGBA', ((w + 44) * 3, (h + 44) * 3)); ImageDraw.Draw(fr).rounded_rectangle((0, 0, fr.width - 1, fr.height - 1), 78, fill=(255, 190, 208, 255))
+        fr = fr.resize((w + 44, h + 44), Image.LANCZOS)
+        m = Image.new('L', (w * 3, h * 3)); ImageDraw.Draw(m).rounded_rectangle((0, 0, w * 3 - 1, h * 3 - 1), 42, fill=255)
+        fr.paste(im, (22, 22), m.resize((w, h), Image.LANCZOS))
+        fr.alpha_composite(heart(38, white), (w + 2, h + 2)); fr.alpha_composite(heart(26, white), (4, 4))
+        return fr
+    if style == 3:  # 胶片：上下两排齿孔
+        fr = Image.new('RGBA', (w + 20, h + 68), (28, 24, 24, 255)); fr.paste(im, (10, 34)); d = ImageDraw.Draw(fr)
+        for x in range(12, fr.width - 18, 27):
+            for y in (9, fr.height - 25): d.rounded_rectangle((x, y, x + 14, y + 16), 4, fill=(250, 240, 222, 255))
+        return fr
+    if style == 4:  # 邮票：一圈齿边
+        p, r, W, H = 22, 7, w + 44, h + 44
+        a = Image.new('L', (W * 3, H * 3), 255); d = ImageDraw.Draw(a)
+        for n, horiz in ((round(W / 22), True), (round(H / 22), False)):
+            step = (W if horiz else H) * 3 / n
+            for i in range(n + 1):
+                for e in (0, (H if horiz else W) * 3):
+                    x, y = (i * step, e) if horiz else (e, i * step)
+                    d.ellipse((x - r * 3, y - r * 3, x + r * 3, y + r * 3), fill=0)
+        fr = Image.new('RGBA', (W, H), cream); fr.paste(im, (p, p)); fr.putalpha(a.resize((W, H), Image.LANCZOS))
+        fr.alpha_composite(heart(34, pink), (W - p - 42, H - p - 42))
+        return fr
+    fr = Image.new('RGBA', (w + 34, h + 78), cream); fr.paste(im, (17, 17))
+    if style == 0:
+        fr.alpha_composite(heart(36, pink), (fr.width // 2 - 18, h + 29))
+        return fr
+    fr.alpha_composite(heart(34, pink), (fr.width - 52, h + 30))  # 胶带款：爱心在右下角
+    c = Image.new('RGBA', (fr.width, fr.height + 18)); c.alpha_composite(fr, (0, 18))
+    t = Image.new('RGBA', (128, 34), (255, 206, 120, 215)); d = ImageDraw.Draw(t)
+    for x in range(-34, 128, 18): d.line((x, 34, x + 34, 0), fill=(255, 255, 255, 120), width=6)
+    t = t.rotate(-4, expand=True, resample=Image.BICUBIC); c.alpha_composite(t, (c.width // 2 - t.width // 2, 0))
+    return c
+
+
+def shadow(im, m=30):
+    """四周留边并带上投影，投影仪上只管转角度和摆放"""
+    c = Image.new('RGBA', (im.width + 2 * m, im.height + 2 * m)); a = Image.new('L', c.size); a.paste(im.getchannel('A'), (m, m + 7))
+    c.putalpha(a.filter(ImageFilter.GaussianBlur(11)).point(lambda v: v // 2)); c.alpha_composite(im, (m, m))
+    return c
+
+
+def adb(*a, **k): return subprocess.run([ADB, '-s', dev, *a], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=90, **k)
+
+
+def style(f): return int(hashlib.md5(f.name.encode()).hexdigest(), 16) % 5  # 同一张照片固定一种相框
+
+
+def files(d): return sorted(f for f in (SRC / d).iterdir() if f.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp') and not f.name.startswith('.'))
+
+
+if __name__ == '__main__':
+    sets = {'photo': (files('照片'), lambda f: polaroid(f, style(f))), 'chiikawa': (files('吉伊卡哇'), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f))}
+    sig = hashlib.md5(''.join(f'{f}{f.stat().st_size}{int(f.stat().st_mtime)}' for fs in [v[0] for v in sets.values()] + [sorted(TMP.glob('tile/*')), sorted(TMP.glob('xmas/*')), [TMP / 'config.json', pathlib.Path(__file__)]] for f in fs).encode()).hexdigest()
+    force = 'now' in sys.argv[1:]
+    if not force and STATE.exists() and STATE.read_text() == sig: sys.exit()
+    try: ip = json.loads((ROOT / 'state/tv.json').read_text())['ip']  # 影视站记着投影仪最近的地址
+    except (OSError, ValueError, KeyError): ip = CONF['ip']
+    dev = f'{ip}:5555'
+    subprocess.run([ADB, 'connect', dev], capture_output=True, timeout=20)
+    if adb('get-state').stdout.strip() != 'device': sys.exit('投影仪没开，下次再同步' if force else 0)
+    out = TMP / 'stickers'; shutil.rmtree(out, ignore_errors=True)
+    for name, (fs, make) in sets.items():
+        (out / name).mkdir(parents=True)
+        for i, f in enumerate(fs): shadow(make(f)).save(out / name / f'{i:02d}.png')
+    if (TMP / 'tile').is_dir(): shutil.copytree(TMP / 'tile', out / 'tile')  # 影视的三张桌面封面：0 1 2.png
+    if (TMP / 'xmas').is_dir(): shutil.copytree(TMP / 'xmas', out / 'xmas')  # 圣诞壁纸：15.jpg 到 26.jpg，按日期用
+    (out / 'config.json').write_text(json.dumps({'token': CONF['token'], 'first': CONF.get('first', {})}))
+    adb('shell', f'rm -rf {DEST}; mkdir -p {DEST}')
+    r = adb('push', f'{out}/.', DEST, check=True)
+    adb('shell', 'am broadcast -a site.leolee.STICKERS')
+    STATE.write_text(sig)
+    print(time.strftime('%F %T'), '已同步：' + '，'.join(f'{k} {len(v[0])} 张' for k, v in sets.items()))
