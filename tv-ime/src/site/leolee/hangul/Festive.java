@@ -27,13 +27,14 @@ import java.util.Random;
  * 盖层不收焦点也不挡遥控器；离开桌面立刻撤掉，不占内存。12 月 1 日到 26 日有效，语言选择页可以关。
  */
 class Festive {
-    private static final long QUIET = 15 * 60 * 1000; // 两次放音乐至少隔这么久，免得进进出出一直响
+    private static final long QUIET = 15 * 60 * 1000; // 整首放完后至少歇这么久再放
     private final AccessibilityService ctx;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Snow snow;
     private MediaPlayer music;
     private float volume;
-    private static long played = -QUIET;
+    private static long played = -QUIET; // 上次整首放完的时间
+    private static int at; // 中途离开桌面时放到哪了，回来接着放，不算放过
 
     Festive(AccessibilityService c) { ctx = c; }
 
@@ -81,11 +82,11 @@ class Festive {
             music = MediaPlayer.create(ctx, R.raw.christmas, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(), am.generateAudioSessionId());
             if (music == null) return;
-            played = SystemClock.elapsedRealtime();
             volume = 0;
             target = 0.5f;
             music.setVolume(0, 0);
-            music.setOnCompletionListener(m -> stop());
+            music.setOnCompletionListener(m -> { stop(); at = 0; played = SystemClock.elapsedRealtime(); });
+            if (at > 0) music.seekTo(at);
             music.start();
             ui.post(fade);
         } catch (RuntimeException e) { Log.w("HangulGuard", "圣诞音乐放不了", e); stop(); }
@@ -104,7 +105,10 @@ class Festive {
 
     private void stop() {
         ui.removeCallbacks(fade);
-        if (music != null) { music.release(); music = null; }
+        if (music == null) return;
+        try { at = music.getCurrentPosition(); } catch (IllegalStateException ignored) { }
+        music.release();
+        music = null;
     }
 
     void destroy() { hide(); stop(); }
