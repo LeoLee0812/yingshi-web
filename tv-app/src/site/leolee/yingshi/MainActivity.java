@@ -56,16 +56,41 @@ public class MainActivity extends Activity {
     private String base = null;
     private long lastBack = 0;
     private Agent agent;
+    private Covers covers;
+    private FrameLayout splash; // 开屏封面，网页首页准备好了才揭开
+    private long splashAt;
+    private boolean webReady;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("yingshi", MODE_PRIVATE);
+        covers = new Covers(this);
 
-        FrameLayout root = new FrameLayout(this);
+        final FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#37274f"));
+        FrameLayout cover = saved == null ? covers.today(this, "ko".equals(getResources().getConfiguration().locale.getLanguage())) : null;
+        if (cover != null) {
+            splash = cover;
+            splashAt = android.os.SystemClock.uptimeMillis();
+            root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        }
+        setContentView(root);
+        agent = new Agent(this);
+        agent.start();
+        if (cover == null) { build(root); return; }
+        // 启动浏览器内核要一秒多，会卡住画面：等封面真正画到屏幕上再启动
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            public boolean onPreDraw() {
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                ui.postDelayed(new Runnable() { public void run() { if (!isDestroyed()) build(root); } }, 60);
+                return true;
+            }
+        });
+    }
 
+    private void build(FrameLayout root) {
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -83,9 +108,34 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Object() {
             @android.webkit.JavascriptInterface
             public void theme(int n) { sendBroadcast(new android.content.Intent("site.leolee.THEME").putExtra("n", n)); }
+
+            /** 主题有哪些图、哪天用哪张：等首页忙完再在后台对一遍 */
+            @android.webkit.JavascriptInterface
+            public void covers(final String plan) {
+                ui.postDelayed(new Runnable() {
+                    public void run() {
+                        final String b = base;
+                        if (b != null) new Thread(new Runnable() { public void run() { covers.update(b, plan); } }).start();
+                    }
+                }, 8000);
+            }
+
+            /** 网页首页准备好了：封面至少露面 4 秒，让字幕走完 */
+            @android.webkit.JavascriptInterface
+            public void ready() {
+                ui.post(new Runnable() { public void run() {
+                    webReady = true;
+                    ui.postDelayed(new Runnable() { public void run() { unsplash(); } }, Math.max(0, splashAt + 4000 - android.os.SystemClock.uptimeMillis()));
+                } });
+            }
         }, "YS");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                return covers.serve(req.getUrl().getPath());
+            }
+
             @Override
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
                 // 主页面打不开（Mac 关了、换网了）：回到找 Mac 的界面
@@ -99,7 +149,7 @@ public class MainActivity extends Activity {
             }
         });
         web.setVisibility(View.INVISIBLE);
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1)); // 垫在封面下面
 
         status = new TextView(this);
         status.setTextColor(Color.parseColor("#fff8f1"));
@@ -107,11 +157,8 @@ public class MainActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         status.setLineSpacing(0, 1.4f);
         status.setPadding(80, 80, 80, 80);
-        root.addView(status, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(status, 1, new FrameLayout.LayoutParams(-1, -1));
 
-        setContentView(root);
-        agent = new Agent(this);
-        agent.start();
         find();
     }
 
@@ -124,7 +171,18 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void unsplash() {
+        final FrameLayout v = splash;
+        if (v == null) return;
+        splash = null;
+        v.animate().alpha(0).setDuration(350).withEndAction(new Runnable() {
+            public void run() { ((FrameLayout) v.getParent()).removeView(v); }
+        });
+    }
+
     private void lost() {
+        if (web == null) return; // 还在开屏
+        unsplash();
         base = null;
         web.setVisibility(View.INVISIBLE);
         find();
@@ -149,6 +207,7 @@ public class MainActivity extends Activity {
                         public void run() { open(h); }
                     });
                 } else {
+                    ui.post(new Runnable() { public void run() { unsplash(); } });
                     say("没找到 Mac · Mac을 찾지 못했어요\n\nMac 开着影视站、和投影仪连同一个网络");
                     ui.postDelayed(new Runnable() {
                         public void run() { if (base == null) find(); }
@@ -167,6 +226,8 @@ public class MainActivity extends Activity {
         // 跟着投影仪的系统语言走：韩语进韩国版（自动韩语字幕），其他进中文版。换语言时系统会重建本页面
         web.loadUrl(h + ("ko".equals(getResources().getConfiguration().locale.getLanguage()) ? "/ko#/" : "/#/"));
         web.requestFocus();
+        // 网页没来得及说画好了也别一直挡着
+        ui.postDelayed(new Runnable() { public void run() { unsplash(); } }, 15000);
     }
 
     /** 把设备信息和已装应用列表报给 Mac（影视站记下投影仪地址，Mac 上的 tv.sh 就能找到它） */
@@ -260,6 +321,12 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        // 封面还在：首页好了就按任意键跳过，没好就先等着；返回键照常退出
+        if (splash != null && !e.isSystem() && (k != KeyEvent.KEYCODE_BACK || webReady) || splash != null && webReady && k == KeyEvent.KEYCODE_BACK) {
+            if (webReady && e.getAction() == KeyEvent.ACTION_UP) unsplash();
+            return true;
+        }
+        if (web == null && k != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(e);
         if (k == KeyEvent.KEYCODE_BACK) {
             if (e.getAction() == KeyEvent.ACTION_UP) back();
             return true;
@@ -300,7 +367,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int code, android.content.Intent data) {
         super.onActivityResult(req, code, data);
-        if (req == Agent.REQ_CAPTURE) agent.onCaptureResult(code, data);
+        if (req == Agent.REQ_CAPTURE && agent != null) agent.onCaptureResult(code, data);
     }
 
     @Override

@@ -18,23 +18,24 @@ DEST = '/sdcard/Android/data/site.leolee.clean/files/stickers'
 ADB = shutil.which('adb') or str(pathlib.Path.home() / 'Library/Android/sdk/platform-tools/adb')
 
 
-def cutout(f):
+def cutout(f, k=1):
+    """抠图加白边。k 是放大几倍，彩蛋里放大看的那份用 2"""
     im = Image.open(f).convert('RGBA')
     if im.getchannel('A').getextrema()[0] > 200:
         out, exe = TMP / 'cut.png', TMP / 'cut'
         if not exe.exists(): subprocess.run(['swiftc', '-O', ROOT / 'tv-stickers/cut.swift', '-o', exe], check=True)
         out.unlink(missing_ok=True)
         subprocess.run([exe, f, out], capture_output=True)
-        if not out.exists(): return polaroid(f)  # 认不出主体就当照片贴
+        if not out.exists(): return None if k > 1 else polaroid(f)  # 认不出主体就当照片贴
         im = Image.open(out).convert('RGBA')
     im = im.crop(im.getchannel('A').point(lambda v: 255 * (v > 100)).getbbox())
-    s = min(400 / im.width, 290 / im.height)
+    s = min(400 / im.width, 290 / im.height) * k
     im = im.resize((int(im.width * s), int(im.height * s)), Image.LANCZOS)
-    p = 16
+    p = 16 * k
     a = Image.new('L', (im.width + 2 * p, im.height + 2 * p))
     a.paste(im.getchannel('A'), (p, p))
     edge = Image.new('RGBA', a.size, (255, 255, 255, 0))
-    edge.putalpha(a.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.GaussianBlur(1.6)))
+    edge.putalpha(a.filter(ImageFilter.MaxFilter(14 * k + 1)).filter(ImageFilter.GaussianBlur(1.6 * k)))
     edge.alpha_composite(im, (p, p))
     return edge
 
@@ -142,6 +143,10 @@ if __name__ == '__main__':
     (out / 'full').mkdir()  # 桌面上选中照片放大时看的大图，编号跟贴纸一致
     for i, f in enumerate(sets['photo'][0]):
         im = ImageOps.exif_transpose(Image.open(f)).convert('RGB'); im.thumbnail((1600, 1600), Image.LANCZOS); im.save(out / 'full' / f'{i:02d}.jpg', quality=88)
+    (out / 'full-chiikawa').mkdir()
+    for i, f in enumerate(sets['chiikawa'][0]):
+        im = None if '卡片' in f.stem else cutout(f, 2)
+        if im: im.save(out / 'full-chiikawa' / f'{i:02d}.png')
     if (TMP / 'tile').is_dir(): shutil.copytree(TMP / 'tile', out / 'tile')  # 影视的三张桌面封面：0 1 2.png
     if (TMP / 'xmas').is_dir(): shutil.copytree(TMP / 'xmas', out / 'xmas')  # 圣诞壁纸：15.jpg 到 26.jpg，按日期用
     (out / 'config.json').write_text(json.dumps({'token': CONF['token'], 'first': CONF.get('first', {})}))

@@ -74,10 +74,16 @@ function json(res, code, obj) {
 function file(res, rel, immutable) {
   const p = path.join(ROOT, rel);
   if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, {
+  const st = fs.statSync(p);
+  const head = {
     'content-type': TYPES[path.extname(p)] || 'application/octet-stream',
     'cache-control': immutable ? 'public, max-age=2592000, immutable' : 'no-cache',
-  });
+    'last-modified': st.mtime.toUTCString(),
+  };
+  // 没改过就不重发，投影仪存在本机的封面靠它判断要不要更新
+  const since = Date.parse(res.req?.headers['if-modified-since'] || '');
+  if (since && Math.floor(st.mtimeMs / 1000) * 1000 <= since) { res.writeHead(304, head); return res.end(); }
+  res.writeHead(200, { ...head, 'content-length': st.size });
   fs.createReadStream(p).pipe(res);
 }
 

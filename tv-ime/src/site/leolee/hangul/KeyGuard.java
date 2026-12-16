@@ -23,7 +23,7 @@ import android.widget.Toast;
  * - 主页键：直接回 Aerial。固件写死了主页键只认自带桌面，不拦就会先闪一下旧桌面的升级页
  * - 语音键：正在打韩语或有 App 在听写时，按住说话、松开出字。遥控器只有按住语音键才送声音
  * - 「全部应用」键：在韩语键盘和中文输入法之间切换，连按两下清内存。它原来打开的旧桌面已经停用，按了没反应
- * - 上键：桌面第一排往上先选中壁纸上的照片，再往上才到控制中心（PhotoPicker）
+ * - 上下键：桌面第一排和右上角控制中心之间，多一层壁纸上的照片和贴纸（PhotoPicker）
  * - 左键：桌面第一排按住两秒，拉出侧边设置栏
  * 另外负责每次开机弹一次语言选择，以及到点启动屏保（固件到点只喊自带的那个，不走安卓标准屏保）。
  */
@@ -176,6 +176,18 @@ public class KeyGuard extends AccessibilityService {
         return n != null && topRow(bounds(n)) ? n : null;
     }
 
+    /** 焦点在右上角控制中心那个胶囊上（没展开）就返回它 */
+    private android.view.accessibility.AccessibilityNodeInfo statusFocus() {
+        android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || !Lang.HOME.contentEquals(String.valueOf(root.getPackageName()))) return null;
+        android.view.accessibility.AccessibilityNodeInfo n = focused(root, new int[]{300});
+        if (n == null) return null;
+        android.graphics.Rect r = bounds(n);
+        int w = getResources().getDisplayMetrics().widthPixels;
+        Log.i("HangulGuard", "下键时焦点 " + r);
+        return r.bottom < w * 0.08 && r.left > w * 0.6 && r.width() < w * 0.25 ? n : null;
+    }
+
     private static android.graphics.Rect bounds(android.view.accessibility.AccessibilityNodeInfo n) {
         android.graphics.Rect r = new android.graphics.Rect();
         n.getBoundsInScreen(r);
@@ -268,7 +280,10 @@ public class KeyGuard extends AccessibilityService {
                 if (picker.on()) mine = picker.key(k);
                 else if (k == KeyEvent.KEYCODE_DPAD_UP && front.equals(Lang.HOME) && !dreaming) {
                     android.view.accessibility.AccessibilityNodeInfo at = topRowFocus();
-                    mine = at != null && picker.show(bounds(at).centerX());
+                    mine = at != null && picker.show(bounds(at).centerX(), false);
+                } else if (k == KeyEvent.KEYCODE_DPAD_DOWN && front.equals(Lang.HOME) && !dreaming) {
+                    android.view.accessibility.AccessibilityNodeInfo at = statusFocus();
+                    mine = at != null && picker.show(bounds(at).centerX(), true);
                 }
                 if (mine) { pickKey = k; return true; }
             } else if (k == pickKey) {

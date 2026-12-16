@@ -34,7 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * 桌面壁纸上的照片：选中浮起来加框，确认键放大看。
+ * 桌面壁纸上的照片和吉伊卡哇贴纸：选中浮起来加框，确认键放大看照片；贴纸是彩蛋，蹦到中间说句话。
  * 照片是画进壁纸里的，所以在桌面上盖一层，照着 tv-clean 记下的位置（spots.json）把选中那张再画一遍。
  * 按键由 KeyGuard 转过来，盖层自己不收焦点。
  */
@@ -42,7 +42,20 @@ class PhotoPicker {
     private static final File HOME = new File(Environment.getExternalStorageDirectory(), "Android/data/site.leolee.clean/files");
     private static final int MARGIN = 30; // 贴纸四周给投影留的边，跟 Stickers.java 一致
 
-    private static class Spot { File file, full; Matrix m = new Matrix(); float x; Bitmap pic; }
+    private static final long EGG = 8000; // 彩蛋演多久
+    private static final String[] ZH = {"呀哈～！", "今晚一起看电影吧", "肚子饿了，吃点什么？", "今天也辛苦啦", "总会有办法的！", "抱一下～"};
+    private static final String[] KO = {"야하~!", "오늘 같이 영화 볼래?", "배고파, 뭐 먹을까?", "오늘도 수고했어", "어떻게든 될 거야!", "안아줘~"};
+
+    private static class Spot {
+        File file, full;
+        Matrix m = new Matrix();
+        float x;
+        int w, h;
+        boolean egg; // 吉伊卡哇贴纸：放大时演彩蛋
+        private Bitmap pic;
+
+        Bitmap pic() { if (pic == null) pic = BitmapFactory.decodeFile(file.getPath()); return pic; }
+    }
 
     private final AccessibilityService ctx;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -54,19 +67,25 @@ class PhotoPicker {
     private boolean zoom;
     private Bitmap big; // 只留当前这一张大图
     private Spot bigOf;
+    private boolean fromTop; // 从控制中心下来的：桌面的焦点还在那边
+    private String lastId = "";
+    private int lastAt, line;
+    private long eggAt;
 
     PhotoPicker(AccessibilityService c) { ctx = c; }
 
     boolean on() { return stage != null; }
 
     /** 选中离 x 最近的照片。没有照片可选就返回 false，按键照常给桌面 */
-    boolean show(float x) {
+    boolean show(float x, boolean top) {
         String id;
         try { id = read(); } catch (Exception e) { Log.w("HangulGuard", "没有桌面照片的位置", e); return false; }
         if (spots.isEmpty()) return false;
         float scale = ctx.getResources().getDisplayMetrics().widthPixels / 1920f;
+        fromTop = top;
         at = 0;
-        for (int i = 1; i < spots.size(); i++) if (Math.abs(spots.get(i).x * scale - x) < Math.abs(spots.get(at).x * scale - x)) at = i;
+        if (top && id.equals(lastId)) at = Math.min(lastAt, spots.size() - 1); // 回到刚才看的那张
+        else for (int i = 1; i < spots.size(); i++) if (Math.abs(spots.get(i).x * scale - x) < Math.abs(spots.get(at).x * scale - x)) at = i;
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -76,6 +95,7 @@ class PhotoPicker {
         catch (RuntimeException e) { Log.w("HangulGuard", "照片选择没挂上", e); return false; }
         stage = v;
         zoom = false;
+        lastId = id;
         select();
         // 壁纸被换成别的了：位置对不上，马上撤掉
         pool.execute(() -> { if (!current(id)) ui.post(this::hide); });
@@ -84,6 +104,7 @@ class PhotoPicker {
 
     void hide() {
         ui.removeCallbacks(idle);
+        ui.removeCallbacks(curtain);
         if (stage == null) return;
         stage.anim.cancel();
         try { ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).removeViewImmediate(stage); } catch (RuntimeException ignored) { }
@@ -103,14 +124,17 @@ class PhotoPicker {
             at = (n + spots.size()) % spots.size();
             select();
         } else if (ok) setZoom(!zoom);
-        else if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_DPAD_DOWN) { if (zoom) setZoom(false); else hide(); }
-        else if (k == KeyEvent.KEYCODE_DPAD_UP) { if (!zoom) { hide(); return false; } } // 再往上是控制中心
+        else if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (zoom) setZoom(false);
+            else { hide(); return !(fromTop && k == KeyEvent.KEYCODE_DPAD_DOWN); } // 从上面下来的，这一下让桌面接着移到图标
+        } else if (k == KeyEvent.KEYCODE_DPAD_UP) { if (!zoom) { hide(); return fromTop; } } // 再往上是控制中心
         else return false;
         return true;
     }
 
     private void setZoom(boolean on) {
         zoom = on;
+        if (on) egg();
         stage.go(on ? 1 : 0);
         rest();
     }
@@ -118,15 +142,26 @@ class PhotoPicker {
     /** 选照片时半分钟没动就收起来；放大着看的多留一会儿 */
     private void rest() {
         ui.removeCallbacks(idle);
-        ui.postDelayed(idle, zoom ? 5 * 60 * 1000 : 30 * 1000);
+        ui.removeCallbacks(curtain);
+        if (zoom && spots.get(at).egg) ui.postDelayed(curtain, EGG);
+        else ui.postDelayed(idle, zoom ? 5 * 60 * 1000 : 30 * 1000);
+    }
+
+    private final Runnable curtain = () -> { if (on() && zoom) setZoom(false); };
+
+    private void egg() {
+        eggAt = android.os.SystemClock.uptimeMillis();
+        line++;
     }
 
     private void select() {
+        lastAt = at;
+        if (zoom) egg();
         rest();
         stage.invalidate();
         Spot s = spots.get(at);
         Stage mine = stage;
-        if (bigOf == s) return;
+        if (bigOf == s || s.full.equals(s.file)) return;
         pool.execute(() -> {
             if (stage != mine || spots.isEmpty() || spots.get(Math.min(at, spots.size() - 1)) != s) return; // 已经移到别的照片了
             Bitmap b = null;
@@ -161,12 +196,17 @@ class PhotoPicker {
             s.file = new File(o.getString("file"));
             s.full = new File(o.getString("full"));
             if (s.file.length() != o.getLong("size")) continue;
-            s.pic = BitmapFactory.decodeFile(s.file.getPath());
-            if (s.pic == null) continue;
+            s.egg = o.optBoolean("egg");
+            BitmapFactory.Options op = new BitmapFactory.Options();
+            op.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(s.file.getPath(), op);
+            s.w = op.outWidth;
+            s.h = op.outHeight;
+            if (s.w <= 0) continue;
             float[] v = new float[9];
             for (int n = 0; n < 9; n++) v[n] = (float) o.getJSONArray("m").getDouble(n);
             s.m.setValues(v);
-            float[] c = {s.pic.getWidth() / 2f, s.pic.getHeight() / 2f};
+            float[] c = {s.w / 2f, s.h / 2f};
             s.m.mapPoints(c);
             s.x = c[0];
             l.add(s);
@@ -222,32 +262,45 @@ class PhotoPicker {
             s.m.getValues(v);
             float angle = (float) Math.toDegrees(Math.atan2(v[Matrix.MSKEW_Y], v[Matrix.MSCALE_X]));
             float size = (float) Math.hypot(v[Matrix.MSCALE_X], v[Matrix.MSKEW_Y]) * k * 1.08f; // 选中的稍微浮起来
-            float[] mid = {s.pic.getWidth() / 2f, s.pic.getHeight() / 2f};
+            Bitmap pic = s.pic();
+            if (pic == null) return;
+            float[] mid = {s.w / 2f, s.h / 2f};
             s.m.mapPoints(mid);
-            float sw = (s.pic.getWidth() - 2 * MARGIN) * size, sh = (s.pic.getHeight() - 2 * MARGIN) * size;
+            float sw = (s.w - 2 * MARGIN) * size, sh = (s.h - 2 * MARGIN) * size;
+            float sec = (android.os.SystemClock.uptimeMillis() - eggAt) / 1000f;
+            if (s.egg && t > 0) rain(c, pic, sec, w, h, k);
             c.save();
             c.translate(mid[0] * k + (w / 2 - mid[0] * k) * t, mid[1] * k + (h / 2 - mid[1] * k) * t);
             c.rotate(angle * (1 - t));
             Bitmap b = bigOf == s ? big : null;
+            if (s.egg) {
+                float g = 1 + (Math.min(w * 0.5f / sw, h * 0.5f / sh) - 1) * t, beat = (float) Math.abs(Math.sin(sec * 4.2)); // 一蹦一蹦
+                if (t < 1) frame(c, sw * g, sh * g, k);
+                c.translate(0, (0.1f * h - beat * 0.13f * h) * t);
+                c.rotate((float) Math.sin(sec * 4.2) * 7 * t);
+                float flat = (1 - beat) * (1 - beat) * 0.1f * t; // 落地时压扁一点
+                c.scale(1 + flat, 1 - flat, 0, sh * g / 2);
+                float pw = b != null ? sw * g / 2 : s.w * size * g / 2, ph = b != null ? sh * g / 2 : s.h * size * g / 2;
+                r.set(-pw, -ph, pw, ph);
+                p.setAlpha(255);
+                c.drawBitmap(b != null ? b : pic, null, r, p);
+                c.restore();
+                if (t > 0.6f) say(c, w, h, k);
+                if (zoom || t > 0) postInvalidateOnAnimation();
+                return;
+            }
             float fit = b == null ? Math.min(w * 0.9f / sw, h * 0.9f / sh) : 1;
             if (t < 1 || b == null) {
                 // 大图没到之前，先把贴纸本身放大
                 float bw = b == null ? sw * fit : full(b, w, h)[0], bh = b == null ? sh * fit : full(b, w, h)[1];
                 float g = 1 + (Math.min(bw / sw, bh / sh) - 1) * t;
                 if (t < 1) {
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(7 * k);
-                    p.setColor(0xFFFFFFFF);
-                    p.setAlpha((int) (255 * (1 - t)));
-                    float e = 13 * k;
-                    r.set(-sw * g / 2 - e, -sh * g / 2 - e, sw * g / 2 + e, sh * g / 2 + e);
-                    c.drawRoundRect(r, 20 * k, 20 * k, p);
-                    p.setStyle(Paint.Style.FILL);
+                    frame(c, sw * g, sh * g, k);
                 }
                 p.setAlpha(255);
-                float pw = s.pic.getWidth() * size * g / 2, ph = s.pic.getHeight() * size * g / 2;
+                float pw = s.w * size * g / 2, ph = s.h * size * g / 2;
                 r.set(-pw, -ph, pw, ph);
-                c.drawBitmap(s.pic, null, r, p);
+                c.drawBitmap(pic, null, r, p);
             }
             if (b != null && t > 0) { // 大图渐显，盖住贴纸
                 float[] f = full(b, w, h);
@@ -260,6 +313,73 @@ class PhotoPicker {
                 c.drawBitmap(b, null, r, p);
             }
             c.restore();
+        }
+
+        private void frame(Canvas c, float fw, float fh, float k) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(7 * k);
+            p.setColor(0xFFFFFFFF);
+            p.setAlpha((int) (255 * (1 - t)));
+            float e = 13 * k;
+            r.set(-fw / 2 - e, -fh / 2 - e, fw / 2 + e, fh / 2 + e);
+            c.drawRoundRect(r, 20 * k, 20 * k, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+
+        /** 掉爱心，夹着几个小分身 */
+        private void rain(Canvas c, Bitmap pic, float sec, float w, float h, float k) {
+            for (int i = 0; i < 30; i++) {
+                float speed = 0.22f + (i * 7 % 10) * 0.02f, y = (sec * speed - (i * 13 % 30) / 30f) * h * 1.2f - 80 * k;
+                if (y < -80 * k || y > h + 80 * k) continue;
+                float x = ((i * 37 + 11) % 100) / 100f * w + (float) Math.sin(sec * 1.6 + i) * 24 * k;
+                c.save();
+                c.translate(x, y);
+                c.rotate((float) Math.sin(sec * 2 + i) * 18);
+                p.setAlpha(255);
+                if (i % 4 == 0) {
+                    float half = 62 * k, tall = half * pic.getHeight() / pic.getWidth();
+                    r.set(-half, -tall, half, tall);
+                    p.setAlpha((int) (255 * t));
+                    c.drawBitmap(pic, null, r, p);
+                } else {
+                    float z = (15 + i * 5 % 14) * k;
+                    heart.rewind();
+                    heart.moveTo(0, z);
+                    heart.cubicTo(-z * 1.7f, -z * 0.1f, -z * 0.9f, -z * 1.3f, 0, -z * 0.4f);
+                    heart.cubicTo(z * 0.9f, -z * 1.3f, z * 1.7f, -z * 0.1f, 0, z);
+                    p.setColor(i % 3 == 0 ? 0xFFFFC2D1 : 0xFFFF7FA1);
+                    p.setAlpha((int) (235 * t));
+                    c.drawPath(heart, p);
+                }
+                c.restore();
+            }
+            p.setAlpha(255);
+        }
+
+        private final android.graphics.Path heart = new android.graphics.Path();
+
+        /** 头顶上的对话泡泡 */
+        private void say(Canvas c, float w, float h, float k) {
+            String[] lines = "ko".equals(getResources().getConfiguration().locale.getLanguage()) ? KO : ZH;
+            String words = lines[line % lines.length];
+            p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            p.setTextSize(54 * k);
+            p.setTextAlign(Paint.Align.CENTER);
+            int a = (int) (255 * Math.min(1, (t - 0.6f) / 0.4f));
+            float half = p.measureText(words) / 2 + 44 * k, y = h * 0.12f;
+            p.setColor(0xFFFFFFFF);
+            p.setAlpha(a);
+            c.drawRoundRect(w / 2 - half, y - 56 * k, w / 2 + half, y + 56 * k, 56 * k, 56 * k, p);
+            heart.rewind();
+            heart.moveTo(w / 2 - 20 * k, y + 50 * k);
+            heart.lineTo(w / 2 + 24 * k, y + 50 * k);
+            heart.lineTo(w / 2 + 4 * k, y + 86 * k);
+            heart.close();
+            c.drawPath(heart, p);
+            p.setColor(0xFF4A2F2A);
+            p.setAlpha(a);
+            c.drawText(words, w / 2, y + 19 * k, p);
+            p.setAlpha(255);
         }
 
         private float[] full(Bitmap b, float w, float h) {

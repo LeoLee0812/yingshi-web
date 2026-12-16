@@ -109,7 +109,7 @@ class Stickers {
     private File full(File f) {
         String stem = f.getName().substring(0, f.getName().lastIndexOf('.'));
         File d = f.getParentFile().getParentFile();
-        File[] fs = new File(d, d.getName().equals("tg") ? "orig" : "full").listFiles((x, n) -> n.startsWith(stem + ".") && !n.endsWith(".part"));
+        File[] fs = new File(d, d.getName().equals("tg") ? "orig" : f.getParentFile().getName().equals("photo") ? "full" : "full-chiikawa").listFiles((x, n) -> n.startsWith(stem + ".") && !n.endsWith(".part"));
         return fs != null && fs.length > 0 ? fs[0] : f;
     }
 
@@ -230,12 +230,11 @@ class Stickers {
             for (int i = 0; i < ims.size(); i++) {
                 cv.drawBitmap(ims.get(i), ms.get(i), p);
                 File f = from0.get(i);
-                if (!f.getParentFile().getName().equals("photo")) continue; // 吉伊卡哇不用选
                 float[] v = new float[9];
                 ms.get(i).getValues(v);
                 JSONArray m = new JSONArray();
                 for (float x : v) m.put(x);
-                spots.put(new JSONObject().put("file", f.getPath()).put("size", f.length()).put("full", full(f).getPath()).put("m", m));
+                spots.put(new JSONObject().put("file", f.getPath()).put("size", f.length()).put("full", full(f).getPath()).put("egg", !f.getParentFile().getName().equals("photo")).put("m", m));
             }
             break;
         }
