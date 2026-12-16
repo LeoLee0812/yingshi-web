@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">우리의 앨범</string>
+    <string name="empty">아직 사진이 없어요</string>
+</resources>

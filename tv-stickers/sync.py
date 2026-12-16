@@ -7,7 +7,7 @@ launchd 盯着文件夹，图变了就自动同步。手动：sync.py now（同�
 """
 import fcntl, hashlib, json, pathlib, shutil, subprocess, sys, time
 from PIL import Image, ImageDraw, ImageFilter
-import tg
+import album, tg
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = pathlib.Path.home() / 'Pictures/投影仪贴图'
@@ -123,6 +123,13 @@ if __name__ == '__main__':
     except Exception as e: print(time.strftime('%F %T'), '群里的照片这次没收成，下次再试：', e)
     online = connect()
     mine = tg.pull(adb) if online else []
+    if online:
+        try:
+            n, d = album.sync(adb)
+            if n or d: print(time.strftime('%F %T'), f'相册：传了 {n} 张，删了 {d} 张')
+        except Exception as e:
+            print(time.strftime('%F %T'), '相册这次没同步完，下次接着来：', e)
+            mine = []  # 投影仪自己收的原图先留着，等相册里有了再删
     sets = {'photo': (files('照片'), lambda f: polaroid(f, style(f))), 'chiikawa': (files('吉伊卡哇'), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f))}
     sig = hashlib.md5(''.join(f'{f}{f.stat().st_size}{int(f.stat().st_mtime)}' for fs in [v[0] for v in sets.values()] + [sorted(TMP.glob('tile/*')), sorted(TMP.glob('xmas/*')), [TMP / 'config.json', pathlib.Path(__file__)]] for f in fs).encode()).hexdigest()
     force = 'now' in sys.argv[1:]
