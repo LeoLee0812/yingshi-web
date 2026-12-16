@@ -71,9 +71,15 @@ bash tv-app/build.sh                            # 不用 Gradle，产物 tv-app/
 
 系统界面韩语化（`tv-korean/`）：固件只带中英文，第三方资源覆盖包又要厂家签名，所以把译文（`words/包名.txt`）直接灌进 APK 的 `resources.arsc`，开机后用 bind mount 临时盖在原文件上，重启即还原，不改系统分区；原文件指纹对不上（升级过）就跳过。需要 userdebug 固件的 root。先用 `adb pull` 把原版 APK 放到 `tv-korean/orig/包名.apk`，再 `python3 tv-korean/build.py && bash tv-korean/install.sh`。以后每次开机由按键守护叫 `tv-clean/`（一键清理，自带本机 ADB 通道）去执行。
 
-贴图壁纸（`tv-stickers/` + `tv-clean/` 的 `Stickers.java`）：`~/Pictures/投影仪贴图/` 下「照片」做成五种相框，「吉伊卡哇」自动抠图加白边（文件名带「卡片」的做成相框），由 `sync.py` 推到投影仪图库；`bash tv-stickers/install.sh` 让它盯着文件夹自动同步。选图、摆放、传给 Aerial 桌面都在投影仪上做：底图每天一张（12 月 1 到 26 日用图库里的圣诞图，平时用必应），4 张照片 + 2 张吉伊卡哇半小时换一轮：先放 24 小时内新传的 2 张，其余从以前的抽，抽完一遍才重新洗。控制中心正下方有「换一批」按钮，按一下马上换。
+贴图壁纸（`tv-stickers/` + `tv-clean/` 的 `Stickers.java`）：`~/Pictures/投影仪贴图/` 下「照片」做成五种相框，「吉伊卡哇」「噜噜噜妹」「像素小家伙」「圣诞」是四套主题的贴纸，自动抠图加白边（文件名带「卡片」的做成相框），由 `sync.py` 推到投影仪图库；`bash tv-stickers/install.sh` 让它盯着文件夹自动同步。选图、摆放、传给 Aerial 桌面都在投影仪上做：底图和贴纸跟着主题走，4 张照片 + 2 张贴纸半小时换一轮：先放 24 小时内新传的 2 张，其余从以前的抽，抽完一遍才重新洗。控制中心正下方有「换一批」按钮，按一下马上换。
+
+桌面主题：控制中心左边的「主题」按钮（在控制中心上按「左」）打开选择页，四套加「每天轮换」，壁纸、贴纸、飘的东西、影视封面和影视里的配色一起换。素材放 `.cache/stickers/theme/`：`bg0~3.jpg` 底图、`p0~4.jpg` 选择页预览、`names.json` 名字（`{"zh": [5 个], "ko": [5 个]}`），由 `sync.py` 推过去，不进仓库；没放就用必应当底图。影视打开时向 `tv-ime` 的 `ThemeProvider` 问现在是哪套。
+
+亮度：控制中心展开后，下沿接一条亮度，在最后一行再按「下」就到，左右调，调到头是熄灯，熄灯后按任意键亮回来。投影仪自带设置里的「亮度」只改画面明暗，真正的灯在 `/sys/class/projector/misc/bl_value`（出厂 85），`tv-clean` 的 `LampService` 借本机 ADB 去写。重开机后由按键守护补上次的亮度。
 
 桌面照片放大看：桌面第一排按「上」选中壁纸上的照片（浮起加白框），左右换，确认键放大，再按「上」到「换一批」按钮，再上才是控制中心；从控制中心按「下」也先到按钮。吉伊卡哇贴纸同样能选，按确认是彩蛋。`tv-clean` 每次换壁纸把照片位置写进 `files/spots.json`，`tv-ime` 的 `PhotoPicker.java` 照着位置盖一层画出来；大图由 `sync.py` 放在 `stickers/full/`。
+
+照片屏保（`tv-album/` 的 `AlbumDream`）：拍立得一张张放，五种转场洗牌轮着来（爱心打开、花瓣卷过、落下显影、翻面、光斑）。设成系统屏保：`adb shell settings put secure screensaver_components site.leolee.album/.AlbumDream`。
 
 相册（`tv-album/`）：照片存在投影仪本机，电脑关着、断了网也能看。照片以云端相册为准，由 `tv-clean` 的 `Cloud.java` 拉下来放进 `files/album`，云端加了就下载、删了就跟着删。`bash tv-album/build.sh` 打包，`adb install -r -g tv-album/out/album.apk` 安装（`-g` 给读照片的权限）。确认键放大，放大后 6 秒换一张；看大图时按「下」出现删除，按两次确认才删，云端和桌面上的一起删（要先装 `tv-clean`，再装它）。
 

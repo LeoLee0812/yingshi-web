@@ -2,8 +2,8 @@
 <!-- 投影仪用的韩语键盘 + 语言切换 + 按键守护；桌面图标打开的是韩语 / 中文选择 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="site.leolee.hangul"
-    android:versionCode="14"
-    android:versionName="1.11">
+    android:versionCode="15"
+    android:versionName="1.12">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
     <!-- 切换输入法和系统语言要用，装好后用 adb 授权一次 -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
@@ -61,6 +61,8 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 影视来问桌面用哪套主题，只给一个数字 -->
+        <provider android:name=".ThemeProvider" android:authorities="site.leolee.hangul.theme" android:exported="true" />
     </application>
     <instrumentation android:name=".SelfTest" android:targetPackage="site.leolee.hangul" />
 </manifest>

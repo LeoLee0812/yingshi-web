@@ -270,7 +270,7 @@ class AlbumView extends View {
         return null;
     }
 
-    private static Bitmap load(File f, int w, int h, boolean fit) throws Exception {
+    static Bitmap load(File f, int w, int h, boolean fit) throws Exception {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getPath(), o);

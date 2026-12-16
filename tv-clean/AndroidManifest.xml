@@ -2,8 +2,8 @@
 <!-- 投影仪桌面上的「一键清理」：点一下清掉后台 App，显示腾出了多少内存，两秒后自己关掉 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="site.leolee.clean"
-    android:versionCode="18"
-    android:versionName="1.15">
+    android:versionCode="19"
+    android:versionName="1.16">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- 连本机 adbd（127.0.0.1:5555）要用网络权限 -->
@@ -30,6 +30,8 @@
         <service android:name=".KoreanService" android:exported="true" />
         <!-- 每日贴图壁纸 -->
         <service android:name=".StickerService" android:exported="true" />
+        <!-- 调灯的亮度，由按键守护来绑定 -->
+        <service android:name=".LampService" android:exported="true" />
         <!-- 相册里删照片，只有同一个签名的 App 能叫 -->
         <service android:name=".StickerService$Delete" android:exported="true" android:permission="site.leolee.clean.DELETE" />
         <receiver android:name=".BootReceiver" android:exported="true">

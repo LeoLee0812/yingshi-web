@@ -29,7 +29,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * 给桌面换带贴图的壁纸：底图每天一张，上面贴 4 张照片（先放今天的 2 张，其余从以前的随机抽）+ 2 张吉伊卡哇，半小时换一轮，位置角度也随机。
+ * 给桌面换带贴图的壁纸：底图和贴纸跟着主题走，上面贴 4 张照片（先放今天的 2 张，其余从以前的随机抽）+ 2 张主题贴纸，半小时换一轮，位置角度也随机。
  * 控制中心正下方画一个「换一批」按钮，选中和按下由按键守护（tv-ime 的 PhotoPicker）接着画。
  * 图库在 App 自己的外部目录 stickers/，由电脑上的 tv-stickers/sync.py 做好贴纸推过来。
  * 换壁纸走 Aerial 自带的手机设置接口（只有桌面在前台时才开着）。
@@ -39,8 +39,12 @@ class Stickers {
     private static final long ROUND = 30 * 60 * 1000;
     /** 「换一批」按钮，画在控制中心正下方 */
     private static final RectF BUTTON = new RectF(1646, 138, 1810, 192);
+    /** 「主题」按钮，控制中心左边 */
+    private static final RectF THEME = new RectF(1440, 64, 1582, 118);
+    /** 每套主题用哪些贴纸：0 像素小家伙 1 吉伊卡哇 2 噜噜噜妹 3 圣诞。跟影视里的编号一致 */
+    private static final String[][] KINDS = {{"pixel"}, {"chiikawa"}, {"lulu"}, {"xmas", "chiikawa"}};
     /** 别挡住：时钟、控制中心和它下面的按钮、图标栏 */
-    private static final RectF[] KEEP_OUT = {new RectF(0, 0, 800, 130), new RectF(1520, 0, W, 125), new RectF(1616, 0, W, 212), new RectF(0, 715, W, H)};
+    private static final RectF[] KEEP_OUT = {new RectF(0, 0, 800, 130), new RectF(1410, 0, W, 130), new RectF(1616, 0, W, 212), new RectF(0, 715, W, H)};
     private final Context ctx;
     private final File dir;
     private final SharedPreferences sp;
@@ -75,16 +79,17 @@ class Stickers {
             try { tile(cover); sp.edit().putInt("tile", cover).apply(); } catch (Exception e) { Log.w("YJSticker", "影视封面没换成", e); }
         }
         if (!wall) return;
-        // 吉伊卡哇插在照片中间，从左到右：照 吉 照 照 吉 照，或者 吉 照 照 吉 照 照
-        List<File> ph = pick("photo", 4), ch = pick("chiikawa", 2), picks = new ArrayList<>();
+        // 贴纸插在照片中间，从左到右：照 贴 照 照 贴 照，或者 贴 照 照 贴 照 照
+        List<File> ph = pick("photo", 4), ch = pick(KINDS[cover][rnd.nextInt(KINDS[cover].length)], 2), picks = new ArrayList<>();
         String order = rnd.nextBoolean() ? "PCPPCP" : rnd.nextBoolean() ? "CPPCPP" : "PPCPPC";
         for (char k : order.toCharArray()) { List<File> from = k == 'P' ? ph : ch; if (!from.isEmpty()) picks.add(from.remove(0)); }
+        if (ch.isEmpty() && picks.size() < 6) for (File f : pick("chiikawa", 2)) picks.add(f); // 这套的贴纸还没同步过来
         if (picks.isEmpty()) return;
         String old = sp.getString("id", "");
         // 在「个性化」里另选了别的壁纸：不跟人抢
         if (!force && !old.isEmpty() && !old.equals(st.optString("selected"))) return;
 
-        Bitmap bg = daily();
+        Bitmap bg = daily(cover);
         JSONArray spots = new JSONArray();
         byte[] jpg = compose(bg, picks, spots);
         List<String> had = photos(st);
@@ -113,17 +118,18 @@ class Stickers {
     private void spots(String id, JSONArray items) {
         try {
             File f = new File(dir.getParentFile(), "spots.json"), part = new File(f.getPath() + ".part");
-            try (OutputStream o = new java.io.FileOutputStream(part)) { o.write(new JSONObject().put("id", id).put("items", items)
-                    .put("button", new JSONArray().put(BUTTON.left).put(BUTTON.top).put(BUTTON.right).put(BUTTON.bottom)).toString().getBytes("UTF-8")); }
+            try (OutputStream o = new java.io.FileOutputStream(part)) { o.write(new JSONObject().put("id", id).put("items", items).put("button", rect(BUTTON)).put("theme", rect(THEME)).toString().getBytes("UTF-8")); }
             if (!part.renameTo(f)) throw new Exception("改名失败");
         } catch (Exception e) { Log.w("YJSticker", "照片位置没记下来，这一轮桌面上选不了照片", e); }
     }
+
+    private static JSONArray rect(RectF r) throws Exception { return new JSONArray().put(r.left).put(r.top).put(r.right).put(r.bottom); }
 
     /** 贴纸对应的大图；没有就只好放大贴纸本身 */
     private File full(File f) {
         String stem = f.getName().substring(0, f.getName().lastIndexOf('.'));
         File d = f.getParentFile().getParentFile();
-        File[] fs = (d.getName().equals("cloud") ? new File(d.getParentFile(), "album") : new File(d, f.getParentFile().getName().equals("photo") ? "full" : "full-chiikawa")).listFiles((x, n) -> n.startsWith(stem + ".") && !n.endsWith(".part"));
+        File[] fs = (d.getName().equals("cloud") ? new File(d.getParentFile(), "album") : new File(d, f.getParentFile().getName().equals("photo") ? "full" : "full-" + f.getParentFile().getName())).listFiles((x, n) -> n.startsWith(stem + ".") && !n.endsWith(".part"));
         return fs != null && fs.length > 0 ? fs[0] : f;
     }
 
@@ -132,15 +138,15 @@ class Stickers {
         return (ms + java.util.TimeZone.getDefault().getOffset(ms)) / 86400000L;
     }
 
-    /** 影视里手动选了主题：当天有效，跟网页里一样 */
+    /** 桌面或影视里选了主题：一直用到下次再选；-1 是每天轮换 */
     static void theme(Context c, int n) {
-        c.getSharedPreferences("stickers", Context.MODE_PRIVATE).edit().putString("pick", day() + ":" + n).apply();
+        c.getSharedPreferences("stickers", Context.MODE_PRIVATE).edit().putString("pick", String.valueOf(n)).putBoolean("pending", true).apply();
     }
 
-    /** 桌面上影视该用哪张封面：当天手动选过就用选的，否则圣诞季用圣诞、平时三套每天轮，算法和网页一致 */
+    /** 现在是哪套主题：手动选过就用选的，否则圣诞季用圣诞、平时三套每天轮，算法和网页、按键守护的 Theme.java 一致 */
     private int cover() {
-        String[] p = sp.getString("pick", "").split(":");
-        if (p.length == 2 && p[0].equals(String.valueOf(day()))) return Integer.parseInt(p[1]);
+        String p = sp.getString("pick", "");
+        if (p.matches("[012]") || p.equals("3") && christmas()) return Integer.parseInt(p);
         return christmas() ? 3 : (int) (day() % 3);
     }
 
@@ -204,14 +210,10 @@ class Stickers {
         return c.get(java.util.Calendar.MONTH) == java.util.Calendar.DECEMBER && c.get(java.util.Calendar.DAY_OF_MONTH) <= 26;
     }
 
-    /** 当天的壁纸：圣诞季用图库里的圣诞实拍，平时用必应；拿不到就抛异常，下次回桌面再试 */
-    private Bitmap daily() throws Exception {
-        if (christmas()) {
-            int d = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH);
-            if (d < 15) d += 12; // 图库是 15 到 26 号的 12 张，月初借用后面的
-            Bitmap x = BitmapFactory.decodeFile(new File(dir, "xmas/" + Math.min(d, 26) + ".jpg").getPath());
-            if (x != null) return x;
-        }
+    /** 主题的底图；图库里没有就用当天的必应，再拿不到就抛异常，下次回桌面再试 */
+    private Bitmap daily(int theme) throws Exception {
+        Bitmap own = BitmapFactory.decodeFile(new File(dir, "theme/bg" + theme + ".jpg").getPath());
+        if (own != null) return own;
         JSONObject o = new JSONObject(get("https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN", null, null));
         String u = "https://cn.bing.com" + o.getJSONArray("images").getJSONObject(0).getString("urlbase") + "_1920x1080.jpg";
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
@@ -233,7 +235,7 @@ class Stickers {
         List<Bitmap> ims = new ArrayList<>();
         List<File> from0 = new ArrayList<>();
         for (File f : picks) { Bitmap b = BitmapFactory.decodeFile(f.getPath()); if (b != null) { ims.add(b); from0.add(f); } }
-        // 照片尽量大：每个尺寸多试几种摆法，实在摆不下才一起缩小一点。吉伊卡哇小一号，给照片让地方
+        // 照片尽量大：每个尺寸多试几种摆法，实在摆不下才一起缩小一点。贴纸小一号，给照片让地方
         float k = 1.1f;
         for (int round = 1; k > 0.4f; round++) {
             List<Matrix> ms = new ArrayList<>();
@@ -277,7 +279,9 @@ class Stickers {
             size = k;
             break;
         }
-        button(cv);
+        boolean ko = "ko".equals(Locale.getDefault().getLanguage());
+        button(cv, BUTTON, ko ? "바꾸기" : "换一批", false);
+        button(cv, THEME, ko ? "테마" : "主题", true);
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         out.compress(Bitmap.CompressFormat.JPEG, 93, o);
         out.recycle();
@@ -285,29 +289,34 @@ class Stickers {
         return o.toByteArray();
     }
 
-    /** 没选中时的样子：半透明深色胶囊，转圈箭头加字。选中的样子在 PhotoPicker.button()，改大小两边一起改 */
-    private static void button(Canvas c) {
+    /** 没选中时的样子：半透明深色胶囊，图标加字，「换一批」是转圈箭头，「主题」是爱心。选中的样子在 PhotoPicker.button()，改大小两边一起改 */
+    private static void button(Canvas c, RectF at, String t, boolean heart) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float r = BUTTON.height() / 2, y = BUTTON.centerY();
+        float r = at.height() / 2, y = at.centerY();
         p.setColor(0x80000000);
-        c.drawRoundRect(BUTTON, r, r, p);
+        c.drawRoundRect(at, r, r, p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(2);
         p.setColor(0x66FFFFFF);
-        c.drawRoundRect(BUTTON, r, r, p);
-        String t = "ko".equals(Locale.getDefault().getLanguage()) ? "바꾸기" : "换一批";
+        c.drawRoundRect(at, r, r, p);
         p.setTextSize(27);
         p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        float x = BUTTON.centerX() - (p.measureText(t) + 36) / 2;
+        float x = at.centerX() - (p.measureText(t) + 36) / 2;
         p.setColor(0xFFFFFFFF);
         p.setStrokeWidth(3.2f);
-        c.drawArc(new RectF(x, y - 12, x + 24, y + 12), -40, 290, false, p);
-        p.setStyle(Paint.Style.FILL);
-        android.graphics.Path a = new android.graphics.Path(); // 箭头接在圆弧开口的地方
-        a.moveTo(x + 24, y - 15);
-        a.lineTo(x + 24, y - 3);
-        a.lineTo(x + 12.5f, y - 5);
+        android.graphics.Path a = new android.graphics.Path();
+        if (heart) {
+            a.moveTo(x + 12, y + 12);
+            a.cubicTo(x - 8, y - 1, x - 1, y - 15, x + 12, y - 6);
+            a.cubicTo(x + 25, y - 15, x + 32, y - 1, x + 12, y + 12);
+        } else {
+            c.drawArc(new RectF(x, y - 12, x + 24, y + 12), -40, 290, false, p);
+            a.moveTo(x + 24, y - 15); // 箭头接在圆弧开口的地方
+            a.lineTo(x + 24, y - 3);
+            a.lineTo(x + 12.5f, y - 5);
+        }
         a.close();
+        p.setStyle(Paint.Style.FILL);
         c.drawPath(a, p);
         c.drawText(t, x + 36, y + 10, p);
     }

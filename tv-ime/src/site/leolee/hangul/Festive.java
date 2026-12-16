@@ -6,7 +6,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PixelFormat;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.Bitmap;
@@ -18,19 +17,19 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
-import android.view.WindowManager;
 import java.util.Calendar;
 import java.util.Random;
 
 /**
- * 圣诞装饰：只在桌面上盖一层飘雪和顶上一串彩灯，配一小段很轻的音乐。
- * 盖层不收焦点也不挡遥控器；离开桌面立刻撤掉，不占内存。12 月 1 日到 26 日有效，语言选择页可以关。
+ * 桌面上飘的装饰，跟着主题走：圣诞是飘雪、顶上一串彩灯和一小段很轻的音乐；
+ * 像素小家伙是往上浮的爱心，吉伊卡哇是花瓣，噜噜噜妹是小橘子，这三样飘一分钟就停，省得一直耗着。
+ * 盖层不收焦点也不挡遥控器；离开桌面立刻撤掉，不占内存。语言选择页可以关。
  */
 class Festive {
     private static final long QUIET = 15 * 60 * 1000; // 整首放完后至少歇这么久再放
     private final AccessibilityService ctx;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private Snow snow;
+    private View snow;
     private MediaPlayer music;
     private float volume;
     private static long played = -QUIET; // 上次整首放完的时间
@@ -38,33 +37,23 @@ class Festive {
 
     Festive(AccessibilityService c) { ctx = c; }
 
-    static boolean season() {
-        Calendar c = Calendar.getInstance();
-        return c.get(Calendar.MONTH) == Calendar.DECEMBER && c.get(Calendar.DAY_OF_MONTH) <= 26;
-    }
-
     static boolean enabled(Context c) { return c.getSharedPreferences("guard", Context.MODE_PRIVATE).getBoolean("festive", true); }
 
     static void enable(Context c, boolean on) { c.getSharedPreferences("guard", Context.MODE_PRIVATE).edit().putBoolean("festive", on).apply(); }
 
     void show() {
-        if (snow != null || !season() || !enabled(ctx)) return;
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                PixelFormat.TRANSLUCENT);
-        try {
-            Snow v = new Snow(ctx);
-            ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).addView(v, lp);
-            snow = v;
-        } catch (RuntimeException e) { Log.w("HangulGuard", "圣诞装饰没挂上", e); return; }
-        ui.postDelayed(start, 1200);
+        if (snow != null || !enabled(ctx)) return;
+        int theme = Theme.now(ctx);
+        View v = theme == Theme.XMAS ? new Snow(ctx) : new Drift(ctx, theme);
+        if (!Overlay.add(ctx, v)) return;
+        snow = v;
+        if (theme == Theme.XMAS) ui.postDelayed(start, 1200);
     }
 
     void hide() {
         ui.removeCallbacks(start);
         if (snow != null) {
-            try { ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).removeViewImmediate(snow); } catch (RuntimeException ignored) { }
+            Overlay.remove(ctx, snow);
             snow = null;
         }
         if (music != null) { ui.removeCallbacks(fade); target = 0; ui.post(fade); }
@@ -114,6 +103,96 @@ class Festive {
     void destroy() { hide(); stop(); }
 
     // ---------- 画面 ----------
+
+    /** 平时几套主题飘的东西，十几个，一分钟后不再补新的 */
+    private static class Drift extends View {
+        private static final int N = 14;
+        private final float[] x = new float[N], y = new float[N], z = new float[N], ph = new float[N];
+        private final boolean[] gone = new boolean[N];
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Random rnd = new Random();
+        private final Bitmap pic;
+        private final boolean up;
+        private final long born = SystemClock.uptimeMillis();
+        private long last;
+
+        Drift(Context c, int theme) {
+            super(c);
+            up = theme == 0;
+            pic = theme == 0 ? heart() : theme == 1 ? petal() : orange();
+            for (int i = 0; i < N; i++) { x[i] = rnd.nextFloat(); y[i] = rnd.nextFloat(); z[i] = 0.5f + rnd.nextFloat() * 0.5f; ph[i] = rnd.nextFloat() * 6.28f; }
+        }
+
+        /** 像素爱心，跟小家伙一个画风 */
+        private static Bitmap heart() {
+            Bitmap b = Bitmap.createBitmap(42, 36, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            Paint q = new Paint();
+            q.setColor(0xFFFF8FAB);
+            int[][] r = {{1, 0, 2, 1}, {4, 0, 2, 1}, {0, 1, 7, 2}, {1, 3, 5, 1}, {2, 4, 3, 1}, {3, 5, 1, 1}};
+            for (int[] a : r) c.drawRect(a[0] * 6, a[1] * 6, (a[0] + a[2]) * 6, (a[1] + a[3]) * 6, q);
+            q.setColor(0xFFFFD3DF);
+            c.drawRect(6, 6, 12, 12, q);
+            return b;
+        }
+
+        private static Bitmap petal() {
+            Bitmap b = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888);
+            Path a = new Path();
+            a.moveTo(20, 39);
+            a.cubicTo(-2, 25, 6, 3, 17, 2);
+            a.lineTo(20, 7);
+            a.lineTo(23, 2);
+            a.cubicTo(34, 3, 42, 25, 20, 39);
+            Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+            q.setColor(0xFFFFC1D3);
+            new Canvas(b).drawPath(a, q);
+            return b;
+        }
+
+        private static Bitmap orange() {
+            Bitmap b = Bitmap.createBitmap(44, 48, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+            q.setShader(new RadialGradient(16, 22, 30, 0xFFFFB347, 0xFFF07A13, Shader.TileMode.CLAMP));
+            c.drawCircle(22, 29, 18, q);
+            q.setShader(null);
+            q.setColor(0xFF6FA03A);
+            Path a = new Path();
+            a.moveTo(22, 12);
+            a.quadTo(26, 0, 40, 3);
+            a.quadTo(36, 14, 22, 12);
+            c.drawPath(a, q);
+            return b;
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight(), left = 0;
+            long now = SystemClock.uptimeMillis();
+            float dt = last == 0 ? 0 : Math.min(0.1f, (now - last) / 1000f), in = Math.min(1, (now - born) / 1200f);
+            last = now;
+            for (int i = 0; i < N; i++) {
+                if (gone[i]) continue;
+                left++;
+                y[i] += dt * (0.035f + 0.04f * z[i]) * (up ? -1 : 1);
+                if (y[i] > 1.06f || y[i] < -0.06f) {
+                    if (now - born > 60000) { gone[i] = true; continue; }
+                    y[i] = up ? 1.05f : -0.05f;
+                    x[i] = rnd.nextFloat();
+                }
+                c.save();
+                c.translate((x[i] + 0.018f * (float) Math.sin(now / 1700.0 + ph[i])) * w, y[i] * h);
+                if (!up) c.rotate((float) Math.sin(now / 1500.0 + ph[i]) * 50 + i * 30);
+                c.scale(z[i] * w / 1920f, z[i] * w / 1920f);
+                p.setAlpha((int) (215 * in));
+                c.drawBitmap(pic, -pic.getWidth() / 2f, -pic.getHeight() / 2f, p);
+                c.restore();
+            }
+            if (left > 0) postInvalidateDelayed(40);
+        }
+    }
+
     private static class Snow extends View {
         private static final int N = 42, STEP = 40; // 每秒 25 帧，投影仪处理器弱，够顺滑就行
         private static final int[] BULB = {0xFFFF5A4F, 0xFFFFC94D, 0xFF5AD27A, 0xFF5AB4FF, 0xFFFF8AC4};

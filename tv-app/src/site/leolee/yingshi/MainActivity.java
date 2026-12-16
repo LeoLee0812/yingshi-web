@@ -109,6 +109,10 @@ public class MainActivity extends Activity {
             @android.webkit.JavascriptInterface
             public void theme(int n) { sendBroadcast(new android.content.Intent("site.leolee.THEME").putExtra("n", n)); }
 
+            /** 桌面现在是哪套，-2 是问不到 */
+            @android.webkit.JavascriptInterface
+            public int desk() { return DeskTheme.get(MainActivity.this); }
+
             /** 主题有哪些图、哪天用哪张：等首页忙完再在后台对一遍 */
             @android.webkit.JavascriptInterface
             public void covers(final String plan) {

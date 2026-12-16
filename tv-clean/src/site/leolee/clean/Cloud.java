@@ -71,7 +71,8 @@ class Cloud {
                 sp.edit().putString("v_" + name, v).apply();
                 s.delete();
             }
-            if (name.startsWith("tg-") && !s.exists()) {
+            if (name.startsWith("tg-") && strip(f)) s.delete(); // 长截图做成贴纸是根细条，只留在相册里
+            else if (name.startsWith("tg-") && !s.exists()) {
                 // 贴纸做不出来不要紧，相册里照样能看
                 try { sticker(f, s, name); fresh++; } catch (Exception | OutOfMemoryError e) { Log.w("YJSticker", "这张先不上桌面 " + name, e); }
             }
@@ -119,6 +120,13 @@ class Cloud {
             String n = f.getName(), stem = n.contains(".") ? n.substring(0, n.indexOf('.')) : n;
             if (!keep.contains(stem)) { f.delete(); drop(stem); }
         }
+    }
+
+    private static boolean strip(File f) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getPath(), o);
+        return Math.max(o.outWidth, o.outHeight) > 2.4f * Math.min(o.outWidth, o.outHeight);
     }
 
     private static void sticker(File src, File dst, String name) throws Exception {

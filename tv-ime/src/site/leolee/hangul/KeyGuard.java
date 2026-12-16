@@ -24,7 +24,8 @@ import android.widget.Toast;
  * - 语音键：正在打韩语或有 App 在听写时，按住说话、松开出字。遥控器只有按住语音键才送声音
  * - 「全部应用」键：在韩语键盘和中文输入法之间切换，连按两下清内存。它原来打开的旧桌面已经停用，按了没反应
  * - 上下键：桌面第一排和右上角控制中心之间，多一层壁纸上的照片、贴纸和「换一批」按钮（PhotoPicker）
- * - 左键：桌面第一排按住两秒，拉出侧边设置栏
+ * - 左键：桌面第一排按住两秒，拉出侧边设置栏；在控制中心上按一下，到它左边的「主题」按钮
+ * - 控制中心展开后，下沿接一条亮度（LampBar），最后一行再按「下」就到
  * 另外负责每次开机弹一次语言选择，以及到点启动屏保（固件到点只喊自带的那个，不走安卓标准屏保）。
  */
 public class KeyGuard extends AccessibilityService {
@@ -33,6 +34,9 @@ public class KeyGuard extends AccessibilityService {
     private boolean askLanguage, dreaming, voiceMine;
     private Festive festive;
     private PhotoPicker picker;
+    private ThemePicker themes;
+    private LampBar lamp;
+    private final Runnable panel = this::panel;
     private int pickKey; // 这次按下被选照片接管了，松开也要一起拦
     private Toast toast;
     private long lastApps;
@@ -63,22 +67,25 @@ public class KeyGuard extends AccessibilityService {
     private final BroadcastReceiver events = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String a = String.valueOf(i.getAction());
-            if (a.equals(Intent.ACTION_DREAMING_STARTED)) { dreaming = true; if (picker != null) picker.hide(); if (festive != null) festive.hide(); }
+            if (a.equals(Intent.ACTION_DREAMING_STARTED)) { dreaming = true; if (picker != null) { picker.hide(); themes.hide(); lamp.hide(); } if (festive != null) festive.hide(); }
             else if (a.equals(Intent.ACTION_DREAMING_STOPPED)) { dreaming = false; if (festive != null && front.equals(Lang.HOME)) festive.show(); }
             else if (a.equals("site.leolee.FESTIVE")) { if (i.getBooleanExtra("on", true)) dress(); else festive.hide(); } // 调试用
             else if (a.equals("site.leolee.STICKERS")) stickers("now"); // 电脑同步完图库
-            else if (a.equals("site.leolee.THEME")) stickers("theme:" + i.getIntExtra("n", 0)); // 影视里选了主题
+            else if (a.equals("site.leolee.THEME")) retheme(i.getIntExtra("n", 0)); // 影视里选了主题
             else if (a.equals(Intent.ACTION_LOCALE_CHANGED)) helper("language");
             else if (a.equals(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)) {
                 if ("screensaver".equals(i.getStringExtra("reason"))) dream();
-            } else { askLanguage = true; ui.postDelayed(ask, 1500); } // 待机式关机再开机
+            } else { askLanguage = true; ui.postDelayed(ask, 1500); if (lamp != null) lamp.restore(); } // 待机式关机再开机
         }
     };
 
     @Override
     protected void onServiceConnected() {
         festive = new Festive(this);
-        picker = new PhotoPicker(this, () -> stickers("swap"));
+        picker = new PhotoPicker(this, () -> stickers("swap"), () -> themes.show());
+        themes = new ThemePicker(this, n -> { picker.showTheme(); picker.follow(); retheme(n); });
+        lamp = new LampBar(this);
+        lamp.restore();
         ui.postDelayed(this::dress, 1500); // 服务重启时人可能已经停在桌面上，等不到窗口事件
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
         f.addAction(Intent.ACTION_DREAMING_STOPPED);
@@ -106,8 +113,8 @@ public class KeyGuard extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         String pkg = String.valueOf(e.getPackageName());
         // 清理提示、自己的提示这类小窗盖在桌面上时，装饰不用撤
-        if (festive != null) { if (Lang.HOME.equals(pkg)) festive.show(); else if (!SMALL.contains(pkg)) festive.hide(); }
-        if (picker != null && !Lang.HOME.equals(pkg) && !SMALL.contains(pkg)) picker.hide();
+        if (festive != null) { if (Lang.HOME.equals(pkg)) { if (!dreaming) festive.show(); } else if (!SMALL.contains(pkg)) festive.hide(); }
+        if (picker != null && !Lang.HOME.equals(pkg) && !SMALL.contains(pkg)) { picker.hide(); themes.hide(); lamp.hide(); }
         String was = front;
         if (!SMALL.contains(pkg)) front = pkg; // 自己的盖层、提示也会报窗口变化，不能当成换了 App
         // 回到桌面：让「一键清理」看看今天的贴图壁纸换了没（换过就什么也不做）
@@ -140,13 +147,37 @@ public class KeyGuard extends AccessibilityService {
 
     private final Runnable wallpaper = new Runnable() {
         @Override public void run() {
-            if (picker != null && picker.on()) { ui.removeCallbacks(this); ui.postDelayed(this, 60000); return; } // 正看着照片，别换
+            if (picker != null && (picker.on() || themes.on() || lamp.on())) { ui.removeCallbacks(this); ui.postDelayed(this, 60000); return; } // 正看着照片，别换
             stickers(null);
             // 一直停在桌面上也要按时换：隔 5 分钟看一眼，到没到半小时由它自己判断
             ui.removeCallbacks(this);
             if (front.equals(Lang.HOME)) ui.postDelayed(this, 5 * 60 * 1000);
         }
     };
+
+    /** 换主题：壁纸、贴纸、影视封面由 tv-clean 换，飘的东西这边换 */
+    private void retheme(int n) {
+        Theme.pick(this, n);
+        stickers("theme:" + n);
+        if (festive != null && front.equals(Lang.HOME) && !dreaming) { festive.hide(); festive.show(); }
+    }
+
+    /** 控制中心现在是不是展开着：焦点落在那块面板里就是。展开就接上亮度条，收起就撤掉 */
+    private void panel() {
+        if (lamp.focused()) return;
+        android.graphics.Rect r = panelFocus();
+        if (r != null) lamp.show(); else lamp.hide();
+    }
+
+    private android.graphics.Rect panelFocus() {
+        android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || !Lang.HOME.contentEquals(String.valueOf(root.getPackageName()))) return null;
+        android.view.accessibility.AccessibilityNodeInfo n = focused(root, new int[]{300});
+        if (n == null) return null;
+        android.graphics.Rect r = bounds(n);
+        int w = getResources().getDisplayMetrics().widthPixels;
+        return r.left > w * 0.66 && r.right < w * 0.965 && r.top > w * 0.095 && r.bottom < w * 0.3 ? r : null;
+    }
 
     private final Runnable drop = () -> unbind(this.stickers);
 
@@ -256,7 +287,7 @@ public class KeyGuard extends AccessibilityService {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
         if (e.getKeyCode() == KeyEvent.KEYCODE_HOME) {
             if (first) {
-                if (picker != null) picker.hide();
+                if (picker != null) { picker.hide(); themes.hide(); lamp.hide(); if (lamp.dark()) lamp.wake(); }
                 if (dreaming) performGlobalAction(GLOBAL_ACTION_BACK); // 先退出屏保
                 Lang.goHome(this);
             }
@@ -280,7 +311,15 @@ public class KeyGuard extends AccessibilityService {
             if (first) {
                 pickKey = 0;
                 boolean mine = false;
-                if (picker.on()) mine = picker.key(k);
+                if (lamp.dark() && !lamp.focused()) { lamp.wake(); mine = true; } // 熄着灯，先亮起来
+                else if (themes.on()) mine = themes.key(k);
+                else if (lamp.focused()) mine = lamp.key(k);
+                else if (picker.on()) mine = picker.key(k);
+                else if (k == KeyEvent.KEYCODE_DPAD_DOWN && lamp.on()) {
+                    android.graphics.Rect r = panelFocus();
+                    if (r != null && r.top > getResources().getDisplayMetrics().widthPixels * 0.22) { lamp.focus(true); mine = true; }
+                }
+                else if (k == KeyEvent.KEYCODE_DPAD_LEFT && front.equals(Lang.HOME) && !dreaming && statusFocus() != null) mine = picker.showTheme();
                 else if (k == KeyEvent.KEYCODE_DPAD_UP && front.equals(Lang.HOME) && !dreaming) {
                     android.view.accessibility.AccessibilityNodeInfo at = topRowFocus();
                     mine = at != null && picker.show(bounds(at).centerX(), false);
@@ -288,6 +327,9 @@ public class KeyGuard extends AccessibilityService {
                     android.view.accessibility.AccessibilityNodeInfo at = statusFocus();
                     mine = at != null && picker.show(bounds(at).centerX(), true);
                 }
+                // 控制中心按确认会展开、按别的可能收起：等它动完看一眼
+                boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER;
+                if (!mine && (lamp.on() || ok && front.equals(Lang.HOME) && !dreaming && statusFocus() != null)) { ui.removeCallbacks(panel); ui.postDelayed(panel, 450); }
                 if (mine) { pickKey = k; return true; }
             } else if (k == pickKey) {
                 if (!down) pickKey = 0;
@@ -319,7 +361,7 @@ public class KeyGuard extends AccessibilityService {
     public void onDestroy() {
         ui.removeCallbacksAndMessages(null);
         release();
-        if (picker != null) picker.destroy();
+        if (picker != null) { picker.destroy(); themes.hide(); lamp.destroy(); }
         if (festive != null) festive.destroy();
         unbind(stickers);
         try { unregisterReceiver(events); } catch (IllegalArgumentException ignored) { }

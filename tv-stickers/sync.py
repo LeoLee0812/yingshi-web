@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把 ~/Pictures/投影仪贴图/ 里的图做成贴纸，同步到投影仪上的图库。
 
-子文件夹「照片」做成拍立得；「吉伊卡哇」自动抠图加白边（已经抠好的透明图直接用，文件名带「卡片」的整张做成拍立得）；「先不放」不同步。
+子文件夹「照片」做成拍立得；「吉伊卡哇」「噜噜噜妹」「像素小家伙」「圣诞」是各套主题的贴纸，自动抠图加白边（已经抠好的透明图直接用，文件名带「卡片」的整张做成拍立得）；「先不放」不同步。
 选哪几张、贴在哪由投影仪自己决定，半小时换一轮（tv-clean 的 Stickers.java），不用电脑开着。
 launchd 盯着文件夹，图变了就自动同步。手动：sync.py now（同步并立刻换一批）
 """
@@ -15,6 +15,7 @@ TMP = ROOT / '.cache/stickers'
 CONF = json.loads((TMP / 'config.json').read_text())  # {"ip": 投影仪地址, "token": Aerial 手机设置页地址里的那段}
 STATE = TMP / 'synced'
 DEST = '/sdcard/Android/data/site.leolee.clean/files/stickers'
+KINDS = {'chiikawa': '吉伊卡哇', 'lulu': '噜噜噜妹', 'pixel': '像素小家伙', 'xmas': '圣诞'}  # 主题贴纸，名字跟 Stickers.java 的 KINDS 对应
 ADB = shutil.which('adb') or str(pathlib.Path.home() / 'Library/Android/sdk/platform-tools/adb')
 
 
@@ -113,7 +114,7 @@ def alive(f):
     return not original(f) or not cloud.NAMES.exists() or original(f) in cloud.NAMES.read_text().split()
 
 
-def files(d): return sorted(f for f in (SRC / d).iterdir() if f.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp') and not f.name.startswith('.'))
+def files(d): return sorted(f for f in (SRC / d).glob('*') if f.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp') and not f.name.startswith('.'))
 
 
 def label(i, f): return original(f) or f'x{i:02d}'  # 跟相册同名，投影仪上删照片时能一起删掉
@@ -138,8 +139,8 @@ if __name__ == '__main__':
     except Exception as e: print(time.strftime('%F %T'), '云端的照片这次没备份成，下次再试：', e)
     online = connect()
     if online: cloud.introduce(adb)
-    sets = {'photo': ([f for f in files('照片') if alive(f)], lambda f: polaroid(f, style(f))), 'chiikawa': (files('吉伊卡哇'), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f))}
-    sig = hashlib.md5(''.join(f'{f}{f.stat().st_size}{int(f.stat().st_mtime)}' for fs in [v[0] for v in sets.values()] + [sorted(TMP.glob('tile/*')), sorted(TMP.glob('xmas/*')), [TMP / 'config.json', pathlib.Path(__file__)]] for f in fs).encode()).hexdigest()
+    sets = {'photo': ([f for f in files('照片') if alive(f)], lambda f: polaroid(f, style(f))), **{k: (files(d), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f)) for k, d in KINDS.items()}}
+    sig = hashlib.md5(''.join(f'{f}{f.stat().st_size}{int(f.stat().st_mtime)}' for fs in [v[0] for v in sets.values()] + [sorted(TMP.glob('tile/*')), sorted(TMP.glob('theme/*')), [TMP / 'config.json', pathlib.Path(__file__)]] for f in fs).encode()).hexdigest()
     force = 'now' in sys.argv[1:]
     if not force and STATE.exists() and STATE.read_text() == sig: sys.exit()
     if not online: sys.exit('投影仪没开，下次再同步' if force else 0)
@@ -150,12 +151,13 @@ if __name__ == '__main__':
     (out / 'full').mkdir()  # 桌面上选中照片放大时看的大图，编号跟贴纸一致
     for i, f in enumerate(sets['photo'][0]):
         im = ImageOps.exif_transpose(Image.open(f)).convert('RGB'); im.thumbnail((1600, 1600), Image.LANCZOS); im.save(out / 'full' / f'{label(i, f)}.jpg', quality=88)
-    (out / 'full-chiikawa').mkdir()
-    for i, f in enumerate(sets['chiikawa'][0]):
-        im = None if '卡片' in f.stem else cutout(f, 2)
-        if im: im.save(out / 'full-chiikawa' / f'{i:02d}.png')
+    for k in KINDS:
+        (out / f'full-{k}').mkdir()
+        for i, f in enumerate(sets[k][0]):
+            im = None if '卡片' in f.stem else cutout(f, 2)
+            if im: im.save(out / f'full-{k}' / f'{label(i, f)}.png')
     if (TMP / 'tile').is_dir(): shutil.copytree(TMP / 'tile', out / 'tile')  # 影视的三张桌面封面：0 1 2.png
-    if (TMP / 'xmas').is_dir(): shutil.copytree(TMP / 'xmas', out / 'xmas')  # 圣诞壁纸：15.jpg 到 26.jpg，按日期用
+    if (TMP / 'theme').is_dir(): shutil.copytree(TMP / 'theme', out / 'theme')  # 主题：bg0~3.jpg 底图，p0~4.jpg 选择页的预览，names.json 名字
     (out / 'config.json').write_text(json.dumps({'token': CONF['token'], 'first': CONF.get('first', {})}))
     adb('shell', f'rm -rf {DEST}; mkdir -p {DEST}')
     adb('push', f'{out}/.', DEST, check=True)

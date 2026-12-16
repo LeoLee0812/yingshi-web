@@ -44,6 +44,9 @@ class Covers {
         try {
             JSONObject p = new JSONObject(sp.getString(ko ? "plan_ko" : "plan_zh", sp.getString(ko ? "plan_zh" : "plan_ko", "{}")));
             String n = p.getJSONObject("days").optString(String.valueOf(day()));
+            int desk = DeskTheme.get(c);
+            String own = desk < 0 || desk > 3 ? "" : new String[] {"cover", "chii-cover", "lulu-cover", "xmas-cover"}[desk];
+            if (p.getJSONObject("titles").has(own)) n = own; // 跟桌面一套
             if (!n.matches("[\\w-]+")) return null;
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inPreferredConfig = Bitmap.Config.RGB_565; // 省一半内存，也快

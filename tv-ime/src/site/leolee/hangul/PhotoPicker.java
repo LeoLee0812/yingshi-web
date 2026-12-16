@@ -8,7 +8,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.os.Environment;
 import android.os.Handler;
@@ -16,7 +15,6 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -36,7 +34,8 @@ import org.json.JSONObject;
 /**
  * 桌面壁纸上的照片和吉伊卡哇贴纸：选中浮起来加框，确认键放大看照片；贴纸是彩蛋，蹦到中间说句话。
  * 照片是画进壁纸里的，所以在桌面上盖一层，照着 tv-clean 记下的位置（spots.json）把选中那张再画一遍。
- * 控制中心正下方还有一个「换一批」按钮，也是画在壁纸里的，选中时在这里盖一个亮的；移过去按确认就换一批照片。
+ * 控制中心正下方的「换一批」和左边的「主题」按钮也是画在壁纸里的，选中时在这里盖一个亮的。
+ * 「换一批」按确认换照片；「主题」按确认打开 ThemePicker。
  * 按键由 KeyGuard 转过来，盖层自己不收焦点。
  */
 class PhotoPicker {
@@ -74,11 +73,27 @@ class PhotoPicker {
     private long eggAt;
 
     private final Runnable shuffle; // 叫 tv-clean 换一批
-    private RectF button; // 没有就是旧版壁纸，跳过按钮
-    private boolean onButton, swapping;
+    private final Runnable themes; // 打开选主题
+    private RectF button, theme; // 没有就是旧版壁纸，跳过按钮
+    private boolean onButton, onTheme, swapping; // onTheme 时 onButton 也是 true
     private long swapAt, wrote;
 
-    PhotoPicker(AccessibilityService c, Runnable shuffle) { ctx = c; this.shuffle = shuffle; }
+    PhotoPicker(AccessibilityService c, Runnable shuffle, Runnable themes) { ctx = c; this.shuffle = shuffle; this.themes = themes; }
+
+    /** 从控制中心往左：选中「主题」按钮 */
+    boolean showTheme() {
+        if (!show(0, true)) return false;
+        if (theme == null) { hide(); return false; }
+        onButton = onTheme = true;
+        stage.invalidate();
+        return true;
+    }
+
+    /** 刚换了主题：按钮上转圈，等新壁纸 */
+    void follow() {
+        if (stage == null && !showTheme()) return;
+        swap();
+    }
 
     boolean on() { return stage != null; }
 
@@ -93,13 +108,8 @@ class PhotoPicker {
         at = 0;
         if (top && id.equals(lastId)) at = Math.min(lastAt, spots.size() - 1); // 回到刚才看的那张
         else for (int i = 1; i < spots.size(); i++) if (Math.abs(spots.get(i).x * scale - x) < Math.abs(spots.get(at).x * scale - x)) at = i;
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                PixelFormat.TRANSLUCENT);
         Stage v = new Stage(ctx);
-        try { ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).addView(v, lp); }
-        catch (RuntimeException e) { Log.w("HangulGuard", "照片选择没挂上", e); return false; }
+        if (!Overlay.add(ctx, v)) return false;
         stage = v;
         zoom = false;
         lastId = id;
@@ -113,10 +123,10 @@ class PhotoPicker {
         ui.removeCallbacks(idle);
         ui.removeCallbacks(curtain);
         ui.removeCallbacks(wait);
-        onButton = swapping = false;
+        onButton = onTheme = swapping = false;
         if (stage == null) return;
         stage.anim.cancel();
-        try { ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).removeViewImmediate(stage); } catch (RuntimeException ignored) { }
+        Overlay.remove(ctx, stage);
         stage = null;
         big = null;
         bigOf = null;
@@ -149,23 +159,28 @@ class PhotoPicker {
     private boolean buttonKey(int k, boolean ok) {
         if (k == KeyEvent.KEYCODE_DPAD_UP) { hide(); return fromTop; } // 再往上是控制中心
         if (k == KeyEvent.KEYCODE_BACK) { hide(); return true; }
+        if (onTheme && k == KeyEvent.KEYCODE_DPAD_RIGHT) { hide(); return true; } // 右边就是控制中心，桌面的焦点一直在那儿
         boolean left = k == KeyEvent.KEYCODE_DPAD_LEFT, right = k == KeyEvent.KEYCODE_DPAD_RIGHT;
         if (!ok && !left && !right && k != KeyEvent.KEYCODE_DPAD_DOWN) return false;
         if (swapping) return true; // 正在换，照片位置马上要变，先别动
-        if (ok) {
-            swapping = true;
-            swapAt = android.os.SystemClock.uptimeMillis();
-            wrote = new File(HOME, "spots.json").lastModified();
-            shuffle.run();
-            ui.postDelayed(wait, 250);
-            rest();
-            stage.invalidate();
-        } else {
-            onButton = false;
+        if (ok && onTheme) { hide(); themes.run(); }
+        else if (ok) { swap(); shuffle.run(); }
+        else {
+            onButton = onTheme = false;
             at = right ? 0 : left ? spots.size() - 1 : Math.min(lastAt, spots.size() - 1);
             select();
         }
         return true;
+    }
+
+    private void swap() {
+        swapping = true;
+        swapAt = android.os.SystemClock.uptimeMillis();
+        wrote = new File(HOME, "spots.json").lastModified();
+        ui.removeCallbacks(wait);
+        ui.postDelayed(wait, 250);
+        rest();
+        stage.invalidate();
     }
 
     /** 等 tv-clean 换好壁纸、写下新位置，再接着选。半分钟没等到就算了，按钮照样能再按 */
@@ -267,8 +282,13 @@ class PhotoPicker {
         Collections.sort(l, (p, q) -> Float.compare(p.x, q.x));
         spots = l;
         JSONArray b = j.optJSONArray("button");
-        button = b == null ? null : new RectF((float) b.getDouble(0), (float) b.getDouble(1), (float) b.getDouble(2), (float) b.getDouble(3));
+        button = rect(b);
+        theme = rect(j.optJSONArray("theme"));
         return j.getString("id");
+    }
+
+    private static RectF rect(JSONArray b) throws Exception {
+        return b == null ? null : new RectF((float) b.getDouble(0), (float) b.getDouble(1), (float) b.getDouble(2), (float) b.getDouble(3));
     }
 
     private static boolean current(String id) {
@@ -373,16 +393,23 @@ class PhotoPicker {
 
         /** 选中的按钮：白底深字、放大一点，正好盖住壁纸里画的那个（Stickers.button()）；换的时候箭头转圈 */
         private void button(Canvas c, float k) {
+            RectF at = onTheme ? theme : button;
+            boolean ko = "ko".equals(getResources().getConfiguration().locale.getLanguage());
             c.save();
             c.scale(k, k);
-            c.translate(button.centerX(), button.centerY());
+            if (fromTop) { // 桌面的焦点还留在控制中心上，压暗它，免得像两个都选中
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0x99000000);
+                c.drawRoundRect(1601, 54, 1844, 127, 37, 37, p);
+            }
+            c.translate(at.centerX(), at.centerY());
             c.scale(1.14f, 1.14f);
-            float w = button.width() / 2, h = button.height() / 2;
+            float w = at.width() / 2, h = at.height() / 2;
             r.set(-w, -h, w, h);
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xFFFFFFFF);
             c.drawRoundRect(r, h, h, p);
-            String s = "ko".equals(getResources().getConfiguration().locale.getLanguage()) ? "바꾸기" : "换一批";
+            String s = onTheme ? (ko ? "테마" : "主题") : ko ? "바꾸기" : "换一批";
             p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             p.setTextAlign(Paint.Align.LEFT);
             p.setTextSize(27);
@@ -390,6 +417,16 @@ class PhotoPicker {
             float x = -(p.measureText(s) + 36) / 2;
             c.drawText(s, x + 36, 10, p);
             c.translate(x + 12, 0);
+            if (onTheme && !swapping) {
+                heart.rewind();
+                heart.moveTo(0, 12);
+                heart.cubicTo(-20, -1, -13, -15, 0, -6);
+                heart.cubicTo(13, -15, 20, -1, 0, 12);
+                p.setColor(0xFFF4789A);
+                c.drawPath(heart, p);
+                c.restore();
+                return;
+            }
             if (swapping) c.rotate((android.os.SystemClock.uptimeMillis() - swapAt) * 0.4f % 360);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(3.2f);

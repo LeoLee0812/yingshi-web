@@ -8,7 +8,7 @@ import android.util.Log;
 
 /**
  * 每日贴图壁纸和影视封面的入口，都由按键守护绑定触发（它常驻，固件不许后台直接启动服务）：
- * 不带动作 = 回到桌面时看看要不要换；now = 图库更新了立刻换一批；swap = 按了桌面上的「换一批」，不等云端直接换；theme:N = 影视里选了第 N 套主题，封面跟着换
+ * 不带动作 = 回到桌面时看看要不要换；now = 图库更新了立刻换一批；swap = 按了桌面上的「换一批」，不等云端直接换；theme:N = 选了第 N 套主题（-1 每天轮换），壁纸、贴纸、影视封面一起换
  */
 public class StickerService extends Service {
     /** 相册 App 用的入口：动作是 delete:照片名。单开一个是因为要验签名，别的 App 叫不动 */
@@ -26,7 +26,7 @@ public class StickerService extends Service {
     @Override
     public IBinder onBind(Intent i) {
         String a = String.valueOf(i.getAction());
-        if (a.startsWith("theme:")) Stickers.theme(this, Integer.parseInt(a.substring(6)));
+        if (a.startsWith("theme:")) { Stickers.theme(this, Integer.parseInt(a.substring(6))); run(true, false); }
         else run("now".equals(a) || "swap".equals(a), !"swap".equals(a));
         return new Binder();
     }

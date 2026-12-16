@@ -3,8 +3,8 @@
      单独一个包，因为 Aerial 桌面一个包只显示一个图标 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="site.leolee.album"
-    android:versionCode="2"
-    android:versionName="1.1">
+    android:versionCode="3"
+    android:versionName="1.2">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
     <!-- 照片放在 tv-clean 的目录里，读它要这个权限（adb install -g 直接给） -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
@@ -24,5 +24,12 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 屏保。设成系统屏保：adb shell settings put secure screensaver_components site.leolee.album/.AlbumDream -->
+        <service android:name=".AlbumDream" android:exported="true" android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

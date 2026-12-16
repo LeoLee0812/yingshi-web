@@ -2,8 +2,8 @@
 <!-- 投影仪 / 电视用的影视 App 壳：自动在局域网里找到跑着影视站的 Mac，按系统语言打开韩国版 / 中文版 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="site.leolee.yingshi"
-    android:versionCode="9"
-    android:versionName="1.8">
+    android:versionCode="10"
+    android:versionName="1.9">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
     <uses-permission android:name="android.permission.INTERNET" />

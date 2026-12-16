@@ -29,7 +29,7 @@ public class LanguageActivity extends Activity {
         page.setClipChildren(false);
         page.addView(row);
         // 圣诞季多一个开关：桌面的飘雪、彩灯和音乐
-        if (Festive.season()) festive(page);
+        if (Theme.christmas()) festive(page);
         setContentView(page);
         (Lang.korean() ? ko : zh).requestFocus();
     }
