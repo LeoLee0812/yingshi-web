@@ -573,11 +573,22 @@ async function watch(params) {
     function draw() {
       ensureTrack();
       for (const c of [...(track.cues || [])]) track.removeCue(c);
-      for (const c of cues) { const q = mkCue(c); if (q) track.addCue(q); }
+      for (const c of cues) { c.q = mkCue(c); if (c.q) track.addCue(c.q); }
     }
     function append(list) {
       ensureTrack();
-      for (const c of list) { cues.push(c); const q = mkCue(c); if (q) track.addCue(q); }
+      for (const c of list) { cues.push(c); c.q = mkCue(c); if (c.q) track.addCue(c.q); }
+    }
+    // 精细版来了：只换有变化的句子，没变的不动，正在显示的字幕不会闪
+    function replace(list) {
+      ensureTrack();
+      const key = (c) => `${c.start}|${c.end}|${c.text}`;
+      const had = new Map(cues.map((c) => [key(c), c]));
+      const now = list.map((c) => had.get(key(c)) || c);
+      const stay = new Set(now);
+      for (const c of cues) if (!stay.has(c) && c.q) { try { track.removeCue(c.q); } catch {} }
+      for (const c of now) if (!c.q) { c.q = mkCue(c); if (c.q) track.addCue(c.q); }
+      cues = now;
     }
     const fmt = (ms) => `${ms > 0 ? '+' : ''}${(ms / 1000).toFixed(1)}s`;
     const tools = () => `<button class="chip" data-act="minus">−0.5s</button><span class="state">${fmt(offset)}</span><button class="chip" data-act="plus">+0.5s</button>
@@ -705,14 +716,20 @@ async function watch(params) {
       }
     }
     function poll(id, my) {
-      ai = { id, since: 0, done: false };
+      ai = { id, since: 0, rev: 0, done: false };
+      let wait = 700; // 第一句出来之前问得勤一点
       cues = [];
       draw();
+      let busy = false; // 网慢时上一次还没回来就不再问，免得同一批句子加两遍
       const tick = async () => {
-        if (my !== seq || !ai) return;
-        const st = await api(`/api/subs/ai/${id}?since=${ai.since}`).catch(() => null);
+        if (my !== seq || !ai || busy) return;
+        busy = true;
+        const st = await api(`/api/subs/ai/${id}?since=${ai.since}&rev=${ai.rev}&t=${(video.currentTime || 0).toFixed(1)}`).catch(() => null);
+        busy = false;
         if (!st || my !== seq || !ai) return;
-        if (st.cues?.length) { append(st.cues); ai.since += st.cues.length; }
+        if (st.rev != null && st.rev !== ai.rev) { replace(st.cues || []); ai.rev = st.rev; ai.since = cues.length; }
+        else if (st.cues?.length) { append(st.cues); ai.since += st.cues.length; }
+        if (ai.since && wait < 2500) { wait = 2500; clearInterval(P.subPoll); P.subPoll = setInterval(tick, wait); }
         if (st.state === 'done') { ai.done = true; clearInterval(P.subPoll); ui('on'); prefetchNext(); return; }
         if (st.state === 'nosub') { clearInterval(P.subPoll); ai = null; aiFailed(my, true); return; }
         if (st.state === 'error') { clearInterval(P.subPoll); aiFailed(my); return; }
@@ -720,7 +737,7 @@ async function watch(params) {
         ui('ai', { progress: st.progress });
       };
       clearInterval(P.subPoll);
-      P.subPoll = setInterval(tick, 2500);
+      P.subPoll = setInterval(tick, wait);
       tick();
     }
     // AI 还在做的时候往后拖进度：让服务端从新位置接着做（做过的段不重复）
@@ -732,7 +749,7 @@ async function watch(params) {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ url: cur().url, lang, from: video.currentTime || 0, title: m.name }),
         }).catch(() => {});
-      }, 800);
+      }, 400);
     });
     bar.addEventListener('click', (ev) => {
       const act = ev.target.closest('[data-act]')?.dataset.act;

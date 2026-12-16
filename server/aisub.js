@@ -2,6 +2,8 @@
 // 1. 片源烧着中文字幕（国内片源大多是）：截字幕区本机识别 → 智谱翻成韩语，20 秒一段，几秒出第一句（见 ocrsub.js）
 // 2. 没有中文字幕：ffmpeg 把音轨按 60 秒一段切出来 → whisper.cpp 逐段识别 → 翻成韩语
 // 都是从当前播放位置开始往后做，做完一段就追加给前端
+// 看字幕这条路分两遍：先出快版（眼前 8 秒，再补到 60 秒），10 秒内就有字幕；攒够缓冲再从头做精细版，
+// 一段段替换快版，没变的句子直接沿用快版译文，不重复花翻译的钱
 // 每段结果单独落盘，换线路/跳进度/重启服务都不用重做；同一时间只跑一个任务，开新的就停旧的
 import fs from 'node:fs';
 import os from 'node:os';
@@ -45,17 +47,23 @@ setInterval(() => {
 }, 15000).unref();
 
 // v2：改成优先看中文硬字幕，旧的听音频缓存不再复用
-export const aiId = (url) => sha1(`${url}|ko|v2`);
+// v3：时间精确到 1/8 秒、补翻漏掉的句子，旧结果重做
+export const aiId = (url) => sha1(`${url}|ko|v3`);
 
-export function aiStatus(id, since = 0) {
+export function aiStatus(id, since = 0, rev = 0, play = null) {
   if (fs.existsSync(allFile(id))) {
     const cues = JSON.parse(fs.readFileSync(allFile(id), 'utf8'));
-    return { id, state: 'done', progress: 1, total: cues.length, cues: cues.slice(since) };
+    // 整集做完的这份合并过跨段的句子，和边做边发的顺序对不上：整份给，前端对着换
+    return { id, state: 'done', rev: -1, progress: 1, total: cues.length, cues: rev === -1 ? cues.slice(since) : cues };
   }
   const job = jobs.get(id);
   if (!job) return { id, state: 'none' };
   job.seen = Date.now();
+  if (play != null) job.play = play;
+  // 精细版换掉过快版的句子：前端手里的版本号旧了，就把整份重发一遍让它对着换
+  if (rev !== job.rev) since = 0;
   return {
+    rev: job.rev,
     id, state: job.state, stage: job.stage, pos: job.pos, error: job.error,
     mode: job.mode, progress: job.total ? Math.min(1, job.covered.size * (job.chunk || CHUNK) / job.total) : 0,
     total: job.cues.length, cues: job.cues.slice(since),
@@ -67,8 +75,11 @@ export function startAiSub({ url, lang = 'auto', from = 0, title = '', port, bac
   if (fs.existsSync(allFile(id))) return { id, state: 'done' };
   const at = Math.max(0, Math.floor((Number(from) || 0) / CHUNK) * CHUNK);
   const old = jobs.get(id);
-  // 同一集已经在跑：要的位置就在它正在做的范围里就不动，否则从新位置重来（做过的段有缓存）
-  if (old?.state === 'running' && at >= old.pos - CHUNK && at <= old.pos + 2 * CHUNK) return { id, state: 'running' };
+  // 同一集已经在跑：要看的位置已经有字幕、或者马上轮到就不动，否则从新位置重来（做过的段有缓存）
+  if (old?.state === 'running' && ready(old, Math.max(0, Number(from) || 0), at)) {
+    if (!background) old.background = false;
+    return { id, state: 'running' };
+  }
   // 后台批量任务（background）优先级最低：有人正在看片时不去抢，直接回「忙」让它等会儿再来；
   // 反过来有人打开片子时，正在跑的批量任务会被停掉让路
   if (background && active && active !== old && active.state === 'running' && !active.background
@@ -80,7 +91,7 @@ export function startAiSub({ url, lang = 'auto', from = 0, title = '', port, bac
   }
   const job = {
     id, url, lang, title, from: at, rawFrom: Math.max(0, Number(from) || 0), pos: at, state: 'running', stage: 'download', cues: old?.cues || [], covered: old?.covered || new Set(),
-    procs: new Set(), seen: Date.now(), cancelled: false, context: [], background,
+    procs: new Set(), seen: Date.now(), cancelled: false, context: [], background, rev: old?.rev || 0,
   };
   jobs.set(id, job);
   active = job;
@@ -90,6 +101,16 @@ export function startAiSub({ url, lang = 'auto', from = 0, title = '', port, bac
     job.error = String(e?.message || e).slice(0, 300);
   });
   return { id, state: 'running' };
+}
+
+function ready(job, raw, at) {
+  if (job.mode === 'audio') return at >= job.pos - CHUNK && at <= job.pos + 2 * CHUNK;
+  // 还没摸清这条线路：只有位置差不多才算
+  if (job.mode !== 'ocr') return Math.abs(raw - job.rawFrom) < 4;
+  const s = Math.floor(raw / OCR_CHUNK) * OCR_CHUNK;
+  if (job.covered.has(s) && (job.covered.has(s + OCR_CHUNK) || s + OCR_CHUNK >= job.total)) return true;
+  if (job.quick && raw >= job.quick[0] - 1 && raw < job.quick[1] + 4) return true;
+  return false;
 }
 
 function stop(job) {
@@ -114,14 +135,28 @@ function sh(job, bin, args) {
 }
 
 async function run(job, port) {
-  const pl = await mediaPlaylist(job.url).catch(() => null);
+  const pl = await playlistOf(job.url).catch(() => null);
   job.total = pl?.total || (await duration(job.url).catch(() => 0));
   const fast = pl && !pl.enc && pl.segs.length;
-  if (fast && await pickOcr(job, pl)) return runOcr(job, pl);
+  if (fast) {
+    loadChunks(job);
+    // 眼前这 8 秒先做了再说；认出两句以上中文，就不用再抽查别处，省好几秒
+    const first = job.background ? [] : await quickPart(job, pl, job.rawFrom, job.rawFrom + QUICK_FIRST).catch((e) => { job.lastErr = e; return []; });
+    if (job.cancelled) return;
+    if (first.filter((c) => (c.text.match(/\p{Script=Han}/gu) || []).length >= 3).length >= 2 && !fs.existsSync(modeFile(job.id))) markOcr(job);
+    // 哪怕只认出一句也马上给，不等抽查结果
+    const shown = first.some((c) => (c.text.match(/\p{Script=Han}/gu) || []).length >= 3);
+    const early = shown ? saveQuick(job, first, job.rawFrom + QUICK_FIRST).catch((e) => { job.lastErr = e; }) : null;
+    const yes = await pickOcr(job, pl);
+    await early;
+    if (yes) return runOcr(job, pl);
+    if (job.cues.length) { job.cues = []; job.rev++; }
+  }
   // 听音频这条路默认下线（片源基本都烧着中文字幕，听音频又慢又容易听错）；YS_AUDIO_SUB=1 才开
   if (process.env.YS_AUDIO_SUB !== '1') {
     if (job.cancelled) return;
     job.state = 'nosub';
+    recent.clear();
     job.error = '这条线路画面上没有中文字幕';
     if (active === job) active = null;
     return;
@@ -180,13 +215,95 @@ async function pickOcr(job, pl) {
   if (job.cancelled) return false;
   // 只记「有」：判成没有可能是抽到的地方刚好没人说话，下次打开再查一遍
   if (yes) {
-    // 之前按「听音频」做过的段（60 秒一段）不能混进来，清掉重做
-    for (const f of fs.readdirSync(dirOf(job.id))) if (/^c\d+\.json$/.test(f)) fs.rmSync(path.join(dirOf(job.id), f), { force: true });
-    job.cues = [];
-    job.covered = new Set();
-    fs.writeFileSync(modeFile(job.id), 'ocr');
+    markOcr(job);
   }
   return yes;
+}
+
+function markOcr(job) {
+  // 之前按「听音频」做过的段（60 秒一段）不能混进来，清掉重做
+  for (const f of fs.readdirSync(dirOf(job.id))) if (/^c\d+\.json$/.test(f)) fs.rmSync(path.join(dirOf(job.id), f), { force: true });
+  job.cues = job.cues.filter((c) => c.quick);
+  job.covered = new Set();
+  job.rev++;
+  fs.writeFileSync(modeFile(job.id), 'ocr');
+}
+
+// 做过的精细段从磁盘读回来
+function loadChunks(job) {
+  if (!fs.existsSync(modeFile(job.id))) return;
+  for (const f of fs.readdirSync(dirOf(job.id))) {
+    const m = f.match(/^c(\d+)\.json$/);
+    if (!m || job.covered.has(Number(m[1]))) continue;
+    job.covered.add(Number(m[1]));
+    job.cues.push(...JSON.parse(fs.readFileSync(path.join(dirOf(job.id), f), 'utf8')));
+  }
+}
+
+const QUICK_FIRST = 8;
+const QUICK_AHEAD = 60;
+
+/** 快版的一小段：下载 + 粗识别，返回中文句子；这段精细版已经有了就跳过 */
+async function quickPart(job, pl, a, b) {
+  b = Math.min(b, pl.total);
+  let have = true;
+  for (let s = Math.floor(a / OCR_CHUNK) * OCR_CHUNK; s < b; s += OCR_CHUNK) if (!job.covered.has(s)) have = false;
+  if (have || b - a < 0.5) return [];
+  const work = path.join(dirOf(job.id), 'fast');
+  fs.mkdirSync(work, { recursive: true });
+  const got = await chunkTs(job, pl, a, b - a, path.join(work, `q${a.toFixed(2)}.ts`));
+  if (!got || job.cancelled) return [];
+  try {
+    return await ocrChunk({ ffmpeg: FFMPEG, ts: got.ts, off: got.off, dur: b - a, s: a, work, procs: job.procs, tail: 0, quick: true });
+  } finally { fs.rmSync(got.ts, { force: true }); }
+}
+
+async function saveQuick(job, zh, b) {
+  // 一句话跨了两小段：接在上一句后面，不重复出
+  const last = job.cues.filter((c) => c.quick).at(-1);
+  if (last && zh[0] && Math.abs(zh[0].start * 1000 - last.end) < 600 && sameLine(last.zh, zh[0].text)) {
+    last.end = Math.round(zh[0].end * 1000);
+    job.rev++;
+    zh = zh.slice(1);
+  }
+  // 这段时间里精细版已经做好的不动
+  zh = zh.filter((x) => !job.covered.has(Math.floor(x.start / OCR_CHUNK) * OCR_CHUNK)
+    && !job.cues.some((c) => c.start < x.end * 1000 && c.end > x.start * 1000 && sameLine(c.zh, x.text)));
+  const ko = zh.length ? await translateZh(job, zh.map((x) => x.text)) : [];
+  if (job.cancelled) return;
+  job.cues.push(...zh.map((x, i) => ({ start: Math.round(x.start * 1000), end: Math.round(x.end * 1000), text: ko[i], zh: x.text, quick: 1, ...(x.top != null ? { top: x.top } : {}) })).filter((c) => c.text));
+  job.quick = [job.rawFrom, b];
+}
+
+/** 快版：先交出眼前 8 秒，再接着补到 60 秒，给后面的精细版留出时间 */
+async function runQuick(job, pl) {
+  const a = job.rawFrom;
+  job.stage = 'ocr';
+  job.quick = [a, a + QUICK_FIRST];
+  const marks = [a + QUICK_FIRST, a + 20, a + 40, a + QUICK_AHEAD];
+  const fail = (e) => { job.lastErr = e; return []; };
+  let next = quickPart(job, pl, marks[0], marks[1]).catch(fail);
+  for (let k = 1; k < marks.length && !job.cancelled; k++) {
+    const zh = await next;
+    next = k + 1 < marks.length ? quickPart(job, pl, marks[k], marks[k + 1]).catch(fail) : null;
+    if (job.cancelled) return;
+    await saveQuick(job, zh, marks[k]).catch(fail);
+  }
+}
+
+/** 快要看到没字幕的地方了（后面不足 40 秒）：先用快版往前铺，够了再回来做精细版 */
+async function keepAhead(job, pl) {
+  while (!job.cancelled && !job.background && job.quick && job.play != null) {
+    const play = job.play + (Date.now() - job.seen) / 1000;
+    if (play < job.quick[0] - 1) return;
+    let edge = job.quick[1];
+    while (edge < pl.total && job.covered.has(Math.floor(edge / OCR_CHUNK) * OCR_CHUNK)) edge = (Math.floor(edge / OCR_CHUNK) + 1) * OCR_CHUNK;
+    if (edge >= pl.total || edge - play > 40) return;
+    const b = Math.min(pl.total, (Math.floor(edge / OCR_CHUNK) + 1) * OCR_CHUNK);
+    const zh = await quickPart(job, pl, edge, b);
+    if (job.cancelled) return;
+    await saveQuick(job, zh, b);
+  }
 }
 
 async function runOcr(job, pl) {
@@ -194,24 +311,24 @@ async function runOcr(job, pl) {
   job.chunk = OCR_CHUNK;
   job.from = Math.floor(job.rawFrom / OCR_CHUNK) * OCR_CHUNK;
   job.pos = job.from;
-  for (const f of fs.readdirSync(dirOf(job.id))) {
-    const m = f.match(/^c(\d+)\.json$/);
-    if (!m || job.covered.has(Number(m[1]))) continue;
-    job.covered.add(Number(m[1]));
-    job.cues.push(...JSON.parse(fs.readFileSync(path.join(dirOf(job.id), f), 'utf8')));
+  loadChunks(job);
+  if (!job.background) await runQuick(job, pl);
+  // 走两遍：第二遍只补第一遍没做成的段（切片拉不动、翻译接口一时不通），都做成了就什么也不干
+  for (let k = 0; k < 2 && !job.cancelled; k++) {
+    await rangeOcr(job, pl, job.from, pl.total);
+    if (job.from > 0 && !job.cancelled) await rangeOcr(job, pl, 0, job.from);
   }
-  await rangeOcr(job, pl, job.from, pl.total);
-  if (job.from > 0 && !job.cancelled) await rangeOcr(job, pl, 0, job.from);
   if (job.cancelled) return;
   if (job.covered.size >= Math.ceil(pl.total / OCR_CHUNK)) {
     const all = [];
-    for (const c of job.cues.slice().sort((a, b) => a.start - b.start)) {
+    for (const c of job.cues.filter((x) => !x.quick).sort((a, b) => a.start - b.start)) {
       const p = all.at(-1);
       if (p && c.start - p.end < 1500 && (p.text === c.text || (p.zh && c.zh && sameLine(p.zh, c.zh)))) p.end = Math.max(p.end, c.end);
       else all.push({ ...c });
     }
     fs.writeFileSync(allFile(job.id), JSON.stringify(all));
   }
+  recent.clear();
   job.state = 'done';
   if (active === job) active = null;
 }
@@ -229,6 +346,7 @@ async function rangeOcr(job, pl, a, b) {
   let next = prep(starts[0]);
   for (let k = 0; k < starts.length; k++) {
     const s = starts[k];
+    await keepAhead(job, pl).catch((e) => { job.lastErr = e; });
     const got = await next.catch((e) => { job.lastErr = e; return null; });
     next = k + 1 < starts.length ? prep(starts[k + 1]) : null;
     if (job.cancelled) return;
@@ -240,9 +358,11 @@ async function rangeOcr(job, pl, a, b) {
     fs.rmSync(got.ts, { force: true });
     if (job.cancelled) return;
     if (!zh) continue;
-    // 上一段最后一句延续到这一段开头（上一段多截了 3 秒，已经拿到它的完整结束时间）：这里不再重复出
+    // 上一段最后一句延续到这一段开头：上一段多截了 3 秒，已经出过的部分不重复；句子更长的话，剩下的接着出
     const tail = job.tails?.get(s - C);
-    if (tail && zh[0] && zh[0].start <= s + 0.6 && sameLine(tail.text, zh[0].text)) zh = zh.slice(1);
+    if (tail && zh[0] && zh[0].start <= s + 0.6 && sameLine(tail.text, zh[0].text)) {
+      zh = zh[0].end - tail.end > 0.3 ? [{ ...zh[0], start: Math.max(zh[0].start, tail.end) }, ...zh.slice(1)] : zh.slice(1);
+    }
     (job.tails ||= new Map()).set(s, zh.at(-1) || null);
     const t = saveOcr(job, s, zh).catch((e) => { job.lastErr = e; }).finally(() => pending.delete(t));
     pending.add(t);
@@ -253,14 +373,41 @@ async function rangeOcr(job, pl, a, b) {
 }
 
 async function saveOcr(job, s, zh) {
-  const ko = zh.length ? await translateZh(job, zh.map((x) => x.text)) : [];
+  // 快版译过、字一个没变的句子直接沿用，只翻新的和认得更准了的
+  const old = job.cues.filter((c) => c.quick);
+  const bare = (x) => x.replace(/[\s\p{P}\p{S}]/gu, '');
+  const ko = zh.map((x) => old.find((c) => Math.abs(c.start / 1000 - x.start) < 2 && bare(c.zh) === bare(x.text))?.text || '');
+  const todo = zh.flatMap((_, i) => (ko[i] ? [] : [i]));
+  if (todo.length) (await translateZh(job, todo.map((i) => zh[i].text))).forEach((x, k) => { ko[todo[k]] = x; });
   if (job.cancelled) return;
   // top：画面上烧录字幕（中文行，双语时含英文行）上沿离画面顶部的比例，前端据此把韩语字幕摆在它上面
   const cues = zh.map((x, i) => ({ start: Math.round(x.start * 1000), end: Math.round(x.end * 1000), text: ko[i], zh: x.text, ...(x.top != null ? { top: x.top } : {}) }))
     .filter((c) => c.text);
+  // 换掉这段时间里的快版句子；压在分界线上的同一句也一起换，免得同一句出两遍
+  const keep = job.cues.filter((c) => !c.quick || !((c.start >= s * 1000 && c.start < (s + OCR_CHUNK) * 1000)
+    || cues.some((n) => n.start < c.end && n.end > c.start && sameLine(n.zh, c.zh))));
+  if (keep.length !== job.cues.length) { job.cues = keep; job.rev++; }
+  // 两段交界处差一两张截图，前一句会压住后一句零点几秒：裁齐再存
+  for (const n of cues) for (const c of job.cues) {
+    const over = c.start < n.start ? c.end - n.start : 0;
+    if (over > 0 && over < 500) { c.end = n.start; job.rev++; }
+    const under = n.start < c.start ? n.end - c.start : 0;
+    if (under > 0 && under < 500) n.end = c.start;
+  }
   fs.writeFileSync(chunkFile(job.id, s), JSON.stringify(cues));
   job.cues.push(...cues);
   job.covered.add(s);
+}
+
+// 快版和精细版、相邻两段都会用到同一个切片：留最近 24 个在内存里，不重复下载
+const recent = new Map();
+function segOnce(x) {
+  let p = recent.get(x.url);
+  if (p) recent.delete(x.url);
+  else { p = fetchSeg(x); p.catch(() => recent.delete(x.url)); }
+  recent.set(x.url, p);
+  if (recent.size > 24) recent.delete(recent.keys().next().value);
+  return p;
 }
 
 /** 并发拉一段对应的切片拼成一个 ts；返回文件和这段起点在里面的偏移 */
@@ -270,11 +417,23 @@ async function chunkTs(job, pl, s, len, ts) {
   const bufs = new Array(segs.length);
   let i = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
-    while (i < segs.length && !job.cancelled) { const k = i++; bufs[k] = await fetchSeg(segs[k]); }
+    while (i < segs.length && !job.cancelled) { const k = i++; bufs[k] = await segOnce(segs[k]); }
   }));
   if (job.cancelled) return null;
   fs.writeFileSync(ts, Buffer.concat(bufs));
   return { ts, off: Math.max(0, s - segs[0].start) };
+}
+
+// 分片表留 10 分钟：播放器一来取片单就顺手先备好，等它来要字幕时不用再等
+const lists = new Map();
+export function playlistOf(url) {
+  const hit = lists.get(url);
+  if (hit && Date.now() - hit.at < 10 * 60e3) return hit.p;
+  const p = mediaPlaylist(url);
+  lists.set(url, { at: Date.now(), p });
+  p.catch(() => { if (lists.get(url)?.p === p) lists.delete(url); });
+  if (lists.size > 40) lists.delete(lists.keys().next().value);
+  return p;
 }
 
 // 去广告后的分片表（时间轴和播放器看到的一致）

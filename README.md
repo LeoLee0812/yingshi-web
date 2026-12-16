@@ -101,7 +101,7 @@ bash tv-app/build.sh                            # 不用 Gradle，产物 tv-app/
 - 首页：豆瓣热门剧集 / 电影 / 综艺 / 动漫 / 高分 / 美剧 / 韩剧
 - 记住看到哪一集哪一秒；空格暂停、←/→ 快退快进 10 秒、f 全屏
 - 看剧学英语（默认已下线，环境变量 `YS_EN_STUDY=1` 恢复）：中文版首页第一排是《老友记》十季；英语片自动挂 OpenSubtitles 英文字幕（去掉听障标注和广告句），听一段原声用 whisper 识别后和字幕比对，自动校正时间轴（偏移 + 帧率比例）；片源烧进去的中英字幕用底部模糊遮挡条盖住，英文字幕画在遮挡条上，配自绘控制条
-- 韩语界面（`/ko`）：韩剧韩影韩综、韩文片名搜索；韩语字幕依次找动画字幕组（Anissia）、OpenSubtitles，都没有时可选 AI 生成（需本机 whisper.cpp 和 OpenAI 兼容接口的 key，放 `.env.local`）
+- 韩语界面（`/ko`）：韩剧韩影韩综、韩文片名搜索；韩语字幕优先找动画字幕组（Anissia），其余由 AI 看画面里的中文字幕翻成韩语：本机 macOS Vision 识别，只把文字发给翻译接口（key 放 `.env.local`）。先快后精：先粗识别眼前几秒尽快出字幕，后台再逐段换成时间更准的精细版
 
 ## 目录
 
@@ -113,7 +113,8 @@ server/
   douban.js    豆瓣榜单、条目详情、片名搜索（限流）
   hls.js       m3u8 去广告、地址改写、TS 分片修复
   subs.js      字幕查找（Anissia、OpenSubtitles）、片名翻译
-  aisub.js     AI 字幕：分段抽音轨 → whisper → 翻译，边做边出
+  aisub.js     AI 字幕的调度：先快后精、跟着播放位置往前铺，边做边出
+  ocrsub.js    看中文硬字幕：截字幕区 → scripts/ocr.swift 识别 → 翻译
   align.js     英文字幕自动对齐：抽两段原声识别，和字幕比对求偏移与比例
   feimao.js    TVBox 加密配置解密（取去广告规则）
   kofa.js      韩国经典电影片单

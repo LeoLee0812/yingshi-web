@@ -10,7 +10,7 @@ import * as douban from './douban.js';
 import { playlist, segment } from './hls.js';
 import { fansub, airing, findAnime, opensubs, koTitleByWikidata } from './subs.js';
 import { align } from './align.js';
-import { startAiSub, aiStatus, aiId } from './aisub.js';
+import { startAiSub, aiStatus, aiId, playlistOf } from './aisub.js';
 import { kofaRow, kofaGet, kofaSearch } from './kofa.js';
 import { feimaoConfig } from './feimao.js';
 import * as history from './history.js';
@@ -248,6 +248,7 @@ async function route(req, res) {
   if (p === '/m3u8') {
     const u = safeUrl(q('u'));
     if (!u) return json(res, 400, { error: 'bad url' });
+    playlistOf(u).catch(() => {});
     const r = await playlist(u, { ad: q('ad') !== '0' });
     res.writeHead(200, {
       'content-type': 'application/vnd.apple.mpegurl', 'cache-control': 'no-store',
@@ -345,7 +346,7 @@ async function route(req, res) {
     const u = safeUrl(q('u'));
     return json(res, 200, u ? aiStatus(aiId(u)) : { state: 'none' });
   }
-  if (p.startsWith('/api/subs/ai/')) return json(res, 200, aiStatus(p.slice(13), Number(q('since')) || 0));
+  if (p.startsWith('/api/subs/ai/')) return json(res, 200, aiStatus(p.slice(13), Number(q('since')) || 0, Number(q('rev')) || 0, q('t') ? Number(q('t')) || 0 : null));
   if (p === '/api/status') {
     const fm = await feimaoConfig().catch(() => null);
     return json(res, 200, { proxy: proxyStatus(), sources: vod.SOURCES.length, feimao: { online: !!fm?.online, rules: fm?.rules?.length || 0 } });
