@@ -23,7 +23,7 @@ import android.widget.Toast;
  * - 主页键：直接回 Aerial。固件写死了主页键只认自带桌面，不拦就会先闪一下旧桌面的升级页
  * - 语音键：正在打韩语或有 App 在听写时，按住说话、松开出字。遥控器只有按住语音键才送声音
  * - 「全部应用」键：在韩语键盘和中文输入法之间切换，连按两下清内存。它原来打开的旧桌面已经停用，按了没反应
- * - 上下键：桌面第一排和右上角控制中心之间，多一层壁纸上的照片和贴纸（PhotoPicker）
+ * - 上下键：桌面第一排和右上角控制中心之间，多一层壁纸上的照片、贴纸和「换一批」按钮（PhotoPicker）
  * - 左键：桌面第一排按住两秒，拉出侧边设置栏
  * 另外负责每次开机弹一次语言选择，以及到点启动屏保（固件到点只喊自带的那个，不走安卓标准屏保）。
  */
@@ -78,7 +78,7 @@ public class KeyGuard extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         festive = new Festive(this);
-        picker = new PhotoPicker(this);
+        picker = new PhotoPicker(this, () -> stickers("swap"));
         ui.postDelayed(this::dress, 1500); // 服务重启时人可能已经停在桌面上，等不到窗口事件
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
         f.addAction(Intent.ACTION_DREAMING_STOPPED);
@@ -131,7 +131,7 @@ public class KeyGuard extends AccessibilityService {
     }
 
     private final ServiceConnection stickers = new ServiceConnection() {
-        @Override public void onServiceConnected(ComponentName n, IBinder b) { ui.postDelayed(() -> unbind(this), 60000); }
+        @Override public void onServiceConnected(ComponentName n, IBinder b) { ui.postDelayed(drop, 60000); }
         @Override public void onServiceDisconnected(ComponentName n) { }
     };
 
@@ -148,7 +148,10 @@ public class KeyGuard extends AccessibilityService {
         }
     };
 
+    private final Runnable drop = () -> unbind(this.stickers);
+
     private void stickers(String what) {
+        ui.removeCallbacks(drop); // 上一次的松手计时别掐断这一次
         unbind(stickers);
         bindService(new Intent(what).setClassName("site.leolee.clean", "site.leolee.clean.StickerService"), stickers, BIND_AUTO_CREATE);
     }

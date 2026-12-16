@@ -52,6 +52,8 @@ class AlbumView extends View {
     private Bitmap last; // 下一张还没解好时先留着上一张，轮播不闪黑
     private int at;
     private boolean full, shown;
+    private int del; // 大图底下的删除按钮：0 没选中，1 选中了，2 再按一次就真删
+    private final Set<String> gone = new HashSet<>(); // 刚删的，文件还没清掉之前先别显示
 
     AlbumView(Context c) { super(c); setFocusable(true); setLayerType(LAYER_TYPE_HARDWARE, null); }
 
@@ -74,7 +76,7 @@ class AlbumView extends View {
             File[] fs = d.listFiles();
             if (fs == null) continue;
             for (File f : fs)
-                if (!bad.contains(key(f)) && f.getName().toLowerCase(Locale.US).matches("[^.].*\\.(jpe?g|png|webp|heic)") && !m.containsKey(stem(f))) m.put(stem(f), f);
+                if (!bad.contains(key(f)) && !gone.contains(stem(f)) && f.getName().toLowerCase(Locale.US).matches("[^.].*\\.(jpe?g|png|webp|heic)") && !m.containsKey(stem(f))) m.put(stem(f), f);
         }
         list = new ArrayList<>(m.values());
         at = Math.max(0, Math.min(at, list.size() - 1));
@@ -87,6 +89,8 @@ class AlbumView extends View {
 
     boolean key(int k) {
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        if (full && del > 0 && delKey(k, ok)) return true;
+        if (full && k == KeyEvent.KEYCODE_DPAD_DOWN && !list.isEmpty()) { removeCallbacks(next); del = 1; invalidate(); return true; } // 停住轮播，免得删错
         if (full && (ok || k == KeyEvent.KEYCODE_BACK)) { zoom(false); return true; }
         boolean arrow = k >= KeyEvent.KEYCODE_DPAD_UP && k <= KeyEvent.KEYCODE_DPAD_RIGHT;
         if (list.isEmpty()) return ok || arrow;
@@ -97,6 +101,28 @@ class AlbumView extends View {
         if (at + step >= 0) at = Math.min(at + step, list.size() - 1);
         invalidate();
         return true;
+    }
+
+    private boolean delKey(int k, boolean ok) {
+        if (ok && del == 1) del = 2;
+        else if (ok) remove();
+        else if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_DPAD_UP) { del = 0; show(at); }
+        else if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) { del = 1; show(at + (k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1)); }
+        else return k == KeyEvent.KEYCODE_DPAD_DOWN;
+        invalidate();
+        return true;
+    }
+
+    /** 交给「一键清理」去删本机和云端的，这边先不显示。删完停在下一张，按钮还选着，接着删也要再按两次 */
+    private void remove() {
+        File f = list.get(at);
+        if (!((AlbumActivity) getContext()).delete(stem(f))) { del = 1; return; }
+        gone.add(stem(f));
+        last = null;
+        list.remove(at);
+        if (at >= list.size()) at = 0;
+        del = 1;
+        if (list.isEmpty()) { full = false; del = 0; }
     }
 
     @Override
@@ -113,6 +139,7 @@ class AlbumView extends View {
 
     private void zoom(boolean on) {
         full = on;
+        del = 0;
         last = null;
         removeCallbacks(next);
         if (on) show(at); else invalidate();
@@ -123,7 +150,7 @@ class AlbumView extends View {
         if (n >= list.size()) scan(); // 放完一圈，顺便看看有没有新照片
         if (list.isEmpty()) { full = false; invalidate(); return; }
         at = (n % list.size() + list.size()) % list.size();
-        if (shown) postDelayed(next, NEXT);
+        if (shown && del == 0) postDelayed(next, NEXT);
         invalidate();
     }
 
@@ -207,6 +234,16 @@ class AlbumView extends View {
             p.setColor(0xFFFFFFFF);
             c.drawBitmap(b, null, r, p);
         }
+        String s = getResources().getString(del == 2 ? R.string.sure : R.string.delete);
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(h * 0.034f);
+        if (del == 0) s = "▼ " + s;
+        float half = p.measureText(s) / 2 + h * 0.032f, y = h * 0.93f, t = h * (del > 0 ? 0.038f : 0.032f);
+        p.setColor(del == 2 ? 0xFFE5484D : del == 1 ? 0xFFFFFFFF : 0x73000000);
+        c.drawRoundRect(w / 2 - half, y - t, w / 2 + half, y + t, t, t, p);
+        p.setColor(del == 1 ? 0xFF33261F : del == 2 ? 0xFFFFFFFF : 0xCCFFFFFF);
+        c.drawText(s, w / 2, y + h * 0.012f, p);
         if (list.size() > 1) get(list.get((at + 1) % list.size()), (int) (w - h * 0.04f), (int) (h * 0.96f), true); // 先备好下一张
     }
 

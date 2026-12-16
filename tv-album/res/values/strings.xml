@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">我们的相册</string>
     <string name="empty">还没有照片</string>
+    <string name="delete">删除</string>
+    <string name="sure">确定删除？再按一次</string>
+    <string name="failed">没删成，再试一下</string>
 </resources>

@@ -2,15 +2,36 @@ package site.leolee.album;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.IBinder;
+import android.util.Log;
 import android.view.KeyEvent;
 import android.view.WindowManager;
+import android.widget.Toast;
 
-/** 我们的相册：照片墙，确认键放大，放大后每 6 秒自动换下一张。照片全在投影仪本机，不联网 */
+/** 我们的相册：照片墙，确认键放大，放大后每 6 秒自动换下一张。照片全在投影仪本机，自己不联网。
+ * 看大图时按「下」能删，删的活交给 tv-clean（它管着本机照片和云端） */
 public class AlbumActivity extends Activity {
     private AlbumView view;
+    private final java.util.List<ServiceConnection> links = new java.util.ArrayList<>();
+
+    boolean delete(String name) {
+        ServiceConnection c = new ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName n, IBinder b) { }
+            @Override public void onServiceDisconnected(ComponentName n) { }
+        };
+        links.add(c); // 留到退出相册再松手，让它有时间删完云端的；没删完它下次也会补
+        boolean ok = false;
+        try { ok = bindService(new Intent("delete:" + name).setClassName("site.leolee.clean", "site.leolee.clean.StickerService$Delete"), c, BIND_AUTO_CREATE); }
+        catch (SecurityException e) { Log.w("YJAlbum", "没有删除权限", e); }
+        if (!ok) Toast.makeText(this, R.string.failed, Toast.LENGTH_SHORT).show();
+        return ok;
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -32,7 +53,9 @@ public class AlbumActivity extends Activity {
     protected void onPause() { view.stop(); super.onPause(); }
 
     @Override
-    protected void onDestroy() { view.close(); super.onDestroy(); }
+    protected void onDestroy() {
+        for (ServiceConnection c : links) try { unbindService(c); } catch (IllegalArgumentException ignored) { }
+        view.close(); super.onDestroy(); }
 
     @Override
     public boolean onKeyDown(int k, KeyEvent e) { return view.key(k) || super.onKeyDown(k, e); }

@@ -36,6 +36,7 @@ import org.json.JSONObject;
 /**
  * 桌面壁纸上的照片和吉伊卡哇贴纸：选中浮起来加框，确认键放大看照片；贴纸是彩蛋，蹦到中间说句话。
  * 照片是画进壁纸里的，所以在桌面上盖一层，照着 tv-clean 记下的位置（spots.json）把选中那张再画一遍。
+ * 控制中心正下方还有一个「换一批」按钮，也是画在壁纸里的，选中时在这里盖一个亮的；移过去按确认就换一批照片。
  * 按键由 KeyGuard 转过来，盖层自己不收焦点。
  */
 class PhotoPicker {
@@ -72,7 +73,12 @@ class PhotoPicker {
     private int lastAt, line;
     private long eggAt;
 
-    PhotoPicker(AccessibilityService c) { ctx = c; }
+    private final Runnable shuffle; // 叫 tv-clean 换一批
+    private RectF button; // 没有就是旧版壁纸，跳过按钮
+    private boolean onButton, swapping;
+    private long swapAt, wrote;
+
+    PhotoPicker(AccessibilityService c, Runnable shuffle) { ctx = c; this.shuffle = shuffle; }
 
     boolean on() { return stage != null; }
 
@@ -83,6 +89,7 @@ class PhotoPicker {
         if (spots.isEmpty()) return false;
         float scale = ctx.getResources().getDisplayMetrics().widthPixels / 1920f;
         fromTop = top;
+        onButton = top && button != null; // 从控制中心下来，先到它正下方的按钮
         at = 0;
         if (top && id.equals(lastId)) at = Math.min(lastAt, spots.size() - 1); // 回到刚才看的那张
         else for (int i = 1; i < spots.size(); i++) if (Math.abs(spots.get(i).x * scale - x) < Math.abs(spots.get(at).x * scale - x)) at = i;
@@ -96,7 +103,7 @@ class PhotoPicker {
         stage = v;
         zoom = false;
         lastId = id;
-        select();
+        if (onButton) rest(); else select();
         // 壁纸被换成别的了：位置对不上，马上撤掉
         pool.execute(() -> { if (!current(id)) ui.post(this::hide); });
         return true;
@@ -105,6 +112,8 @@ class PhotoPicker {
     void hide() {
         ui.removeCallbacks(idle);
         ui.removeCallbacks(curtain);
+        ui.removeCallbacks(wait);
+        onButton = swapping = false;
         if (stage == null) return;
         stage.anim.cancel();
         try { ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).removeViewImmediate(stage); } catch (RuntimeException ignored) { }
@@ -119,7 +128,12 @@ class PhotoPicker {
     /** 返回 false 表示这个键不归我管，继续交给桌面 */
     boolean key(int k) {
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
-        if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) {
+        if (onButton) return buttonKey(k, ok);
+        if (button != null && !zoom && (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_RIGHT && at == spots.size() - 1 || k == KeyEvent.KEYCODE_DPAD_LEFT && at == 0)) {
+            onButton = true; // 往上，或者左右移到头，都到按钮
+            rest();
+            stage.invalidate();
+        } else if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) {
             int n = at + (k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
             at = (n + spots.size()) % spots.size();
             select();
@@ -131,6 +145,45 @@ class PhotoPicker {
         else return false;
         return true;
     }
+
+    private boolean buttonKey(int k, boolean ok) {
+        if (k == KeyEvent.KEYCODE_DPAD_UP) { hide(); return fromTop; } // 再往上是控制中心
+        if (k == KeyEvent.KEYCODE_BACK) { hide(); return true; }
+        boolean left = k == KeyEvent.KEYCODE_DPAD_LEFT, right = k == KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (!ok && !left && !right && k != KeyEvent.KEYCODE_DPAD_DOWN) return false;
+        if (swapping) return true; // 正在换，照片位置马上要变，先别动
+        if (ok) {
+            swapping = true;
+            swapAt = android.os.SystemClock.uptimeMillis();
+            wrote = new File(HOME, "spots.json").lastModified();
+            shuffle.run();
+            ui.postDelayed(wait, 250);
+            rest();
+            stage.invalidate();
+        } else {
+            onButton = false;
+            at = right ? 0 : left ? spots.size() - 1 : Math.min(lastAt, spots.size() - 1);
+            select();
+        }
+        return true;
+    }
+
+    /** 等 tv-clean 换好壁纸、写下新位置，再接着选。半分钟没等到就算了，按钮照样能再按 */
+    private final Runnable wait = new Runnable() {
+        @Override public void run() {
+            if (!on()) return;
+            File f = new File(HOME, "spots.json");
+            if (f.lastModified() != wrote && f.length() > 0) {
+                try { lastId = read(); } catch (Exception e) { Log.w("HangulGuard", "新照片的位置没读到", e); spots.clear(); }
+                swapping = false;
+                if (spots.isEmpty()) { hide(); return; }
+                at = lastAt = 0;
+                rest();
+                stage.invalidate();
+            } else if (android.os.SystemClock.uptimeMillis() - swapAt > 30000) { swapping = false; stage.invalidate(); }
+            else ui.postDelayed(this, 250);
+        }
+    };
 
     private void setZoom(boolean on) {
         zoom = on;
@@ -161,7 +214,7 @@ class PhotoPicker {
         stage.invalidate();
         Spot s = spots.get(at);
         Stage mine = stage;
-        if (bigOf == s || s.full.equals(s.file)) return;
+        if (onButton || bigOf == s || s.full.equals(s.file)) return;
         pool.execute(() -> {
             if (stage != mine || spots.isEmpty() || spots.get(Math.min(at, spots.size() - 1)) != s) return; // 已经移到别的照片了
             Bitmap b = null;
@@ -213,6 +266,8 @@ class PhotoPicker {
         }
         Collections.sort(l, (p, q) -> Float.compare(p.x, q.x));
         spots = l;
+        JSONArray b = j.optJSONArray("button");
+        button = b == null ? null : new RectF((float) b.getDouble(0), (float) b.getDouble(1), (float) b.getDouble(2), (float) b.getDouble(3));
         return j.getString("id");
     }
 
@@ -255,6 +310,7 @@ class PhotoPicker {
         @Override
         protected void onDraw(Canvas c) {
             if (spots.isEmpty()) return;
+            if (onButton) { button(c, getWidth() / 1920f); return; } // 不压暗，好看着新照片换上来
             Spot s = spots.get(at);
             float w = getWidth(), h = getHeight(), k = w / 1920f;
             c.drawColor(((int) (0x73 + (0xE6 - 0x73) * t)) << 24);
@@ -313,6 +369,41 @@ class PhotoPicker {
                 c.drawBitmap(b, null, r, p);
             }
             c.restore();
+        }
+
+        /** 选中的按钮：白底深字、放大一点，正好盖住壁纸里画的那个（Stickers.button()）；换的时候箭头转圈 */
+        private void button(Canvas c, float k) {
+            c.save();
+            c.scale(k, k);
+            c.translate(button.centerX(), button.centerY());
+            c.scale(1.14f, 1.14f);
+            float w = button.width() / 2, h = button.height() / 2;
+            r.set(-w, -h, w, h);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFFFFF);
+            c.drawRoundRect(r, h, h, p);
+            String s = "ko".equals(getResources().getConfiguration().locale.getLanguage()) ? "바꾸기" : "换一批";
+            p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setTextSize(27);
+            p.setColor(0xFF33261F);
+            float x = -(p.measureText(s) + 36) / 2;
+            c.drawText(s, x + 36, 10, p);
+            c.translate(x + 12, 0);
+            if (swapping) c.rotate((android.os.SystemClock.uptimeMillis() - swapAt) * 0.4f % 360);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(3.2f);
+            r.set(-12, -12, 12, 12);
+            c.drawArc(r, -40, 290, false, p);
+            p.setStyle(Paint.Style.FILL);
+            heart.rewind();
+            heart.moveTo(12, -15);
+            heart.lineTo(12, -3);
+            heart.lineTo(0.5f, -5);
+            heart.close();
+            c.drawPath(heart, p);
+            c.restore();
+            if (swapping) postInvalidateOnAnimation();
         }
 
         private void frame(Canvas c, float fw, float fh, float k) {

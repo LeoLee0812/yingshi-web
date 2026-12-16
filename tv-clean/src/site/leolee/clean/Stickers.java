@@ -29,20 +29,24 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * 给桌面换带贴图的壁纸：底图每天一张，上面贴图库里随机的 4 张照片 + 2 张吉伊卡哇，半小时换一轮，位置角度也随机。
+ * 给桌面换带贴图的壁纸：底图每天一张，上面贴 4 张照片（先放今天的 2 张，其余从以前的随机抽）+ 2 张吉伊卡哇，半小时换一轮，位置角度也随机。
+ * 控制中心正下方画一个「换一批」按钮，选中和按下由按键守护（tv-ime 的 PhotoPicker）接着画。
  * 图库在 App 自己的外部目录 stickers/，由电脑上的 tv-stickers/sync.py 做好贴纸推过来。
  * 换壁纸走 Aerial 自带的手机设置接口（只有桌面在前台时才开着）。
  */
 class Stickers {
     private static final int W = 1920, H = 1080, MARGIN = 30;
     private static final long ROUND = 30 * 60 * 1000;
-    /** 别挡住：时钟、控制中心、图标栏 */
-    private static final RectF[] KEEP_OUT = {new RectF(0, 0, 800, 130), new RectF(1520, 0, W, 125), new RectF(0, 715, W, H)};
+    /** 「换一批」按钮，画在控制中心正下方 */
+    private static final RectF BUTTON = new RectF(1646, 138, 1810, 192);
+    /** 别挡住：时钟、控制中心和它下面的按钮、图标栏 */
+    private static final RectF[] KEEP_OUT = {new RectF(0, 0, 800, 130), new RectF(1520, 0, W, 125), new RectF(1616, 0, W, 212), new RectF(0, 715, W, H)};
     private final Context ctx;
     private final File dir;
     private final SharedPreferences sp;
     private final Random rnd = new Random();
     private String base;
+    private float size; // 这一轮照片缩到了几成
 
     Stickers(Context c) {
         ctx = c;
@@ -53,7 +57,7 @@ class Stickers {
     void run(boolean now) throws Exception {
         String today = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
         // 电脑同步了新图库但当时桌面没开着：记下来，回桌面再换
-        if (now) sp.edit().putBoolean("pending", true).apply();
+        if (now || gone()) sp.edit().putBoolean("pending", true).apply();
         boolean force = sp.getBoolean("pending", false);
         long now0 = System.currentTimeMillis(), at = sp.getLong("at", 0);
         // 留一分钟余量，免得定时检查刚好差几秒又等下一轮；时钟往回拨了也当作到点
@@ -90,17 +94,27 @@ class Stickers {
             sp.edit().putString("id", id).putString("day", today).putLong("at", now0).putBoolean("pending", false).apply();
             spots(id, spots);
             if (had.contains(old)) post("api/delete", old);
-            Log.i("YJSticker", today + " 换好了 " + picks);
+            Log.i("YJSticker", today + " 换好了，照片大小 " + Math.round(size * 100) + "% " + picks);
             return;
         }
         throw new Exception("上传后没看到新壁纸");
+    }
+
+    /** 现在桌面上有没有已经删掉的照片。有就马上换一批，别再挂着 */
+    private boolean gone() {
+        try {
+            JSONArray a = new JSONObject(text(new FileInputStream(new File(dir.getParentFile(), "spots.json")))).getJSONArray("items");
+            for (int i = 0; i < a.length(); i++) if (!new File(a.getJSONObject(i).getString("file")).exists()) return true;
+        } catch (Exception ignored) { }
+        return false;
     }
 
     /** 照片贴在哪、大图是哪张，写给按键守护：桌面上按「上」能选中照片放大看 */
     private void spots(String id, JSONArray items) {
         try {
             File f = new File(dir.getParentFile(), "spots.json"), part = new File(f.getPath() + ".part");
-            try (OutputStream o = new java.io.FileOutputStream(part)) { o.write(new JSONObject().put("id", id).put("items", items).toString().getBytes("UTF-8")); }
+            try (OutputStream o = new java.io.FileOutputStream(part)) { o.write(new JSONObject().put("id", id).put("items", items)
+                    .put("button", new JSONArray().put(BUTTON.left).put(BUTTON.top).put(BUTTON.right).put(BUTTON.bottom)).toString().getBytes("UTF-8")); }
             if (!part.renameTo(f)) throw new Exception("改名失败");
         } catch (Exception e) { Log.w("YJSticker", "照片位置没记下来，这一轮桌面上选不了照片", e); }
     }
@@ -147,13 +161,20 @@ class Stickers {
         List<File> all = new ArrayList<>(), out = new ArrayList<>();
         if (fs != null) Collections.addAll(all, fs);
         Collections.shuffle(all, rnd);
-        if (kind.equals("photo")) { // 后来传的照片由 Cloud 做好贴纸，跟电脑裁好的混着抽；刚拉到的排最前面
+        if (kind.equals("photo")) { // 后来传的照片由 Cloud 做好贴纸，跟电脑裁好的放一起
             File[] cs = new File(dir.getParentFile(), "cloud/photo").listFiles((d, f) -> f.endsWith(".png"));
             if (cs != null) Collections.addAll(all, cs);
             Collections.shuffle(all, rnd);
+            // 今天的先放 2 张（刚拉到的优先），多出来的今天的这一轮不放，剩下的位置留给以前的
+            List<File> today = new ArrayList<>();
+            for (File f : all) if (recent(f.getName())) today.add(f);
             long hot = System.currentTimeMillis() - 10 * 60 * 1000;
-            if (cs != null) for (File f : cs) if (f.lastModified() > hot) { all.remove(f); all.add(0, f); }
+            Collections.sort(today, (a, b) -> Boolean.compare(b.lastModified() > hot, a.lastModified() > hot));
+            if (all.size() - today.size() >= n - 2) all.removeAll(today);
+            for (File f : today) if (out.size() < 2) out.add(f);
+            all.removeAll(out);
         }
+        int fixed = out.size();
         String seen = sp.getString("seen_" + kind, "");
         for (File f : all) if (out.size() < n && !seen.contains(f.getName())) out.add(f);
         if (out.size() < n) { // 这一副发完了，重新洗，但别跟刚补进来的重复
@@ -161,9 +182,20 @@ class Stickers {
             for (File f : all) if (out.size() < n && !out.contains(f)) out.add(f);
         }
         StringBuilder s = new StringBuilder(seen);
-        for (File f : out) s.append(f.getName()).append(',');
+        for (File f : out.subList(fixed, out.size())) s.append(f.getName()).append(',');
         sp.edit().putString("seen_" + kind, s.toString()).apply();
+        Collections.shuffle(out, rnd); // 今天的别老在最左边
         return out;
+    }
+
+    /** 算不算「今天」的照片：名字里带着拍进群的时间（tg-年月日-时分秒-编号），24 小时内都算，免得一过零点就全没了 */
+    private static boolean recent(String name) {
+        if (!name.matches("tg-\\d{8}-\\d{6}.*")) return false;
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("GMT+8")); // 云端按北京时间起名
+            return System.currentTimeMillis() - f.parse(name.substring(3, 18)).getTime() < 24 * 3600 * 1000L;
+        } catch (java.text.ParseException e) { return false; }
     }
 
     /** 12 月 1 日到 26 日是圣诞季 */
@@ -201,26 +233,29 @@ class Stickers {
         List<Bitmap> ims = new ArrayList<>();
         List<File> from0 = new ArrayList<>();
         for (File f : picks) { Bitmap b = BitmapFactory.decodeFile(f.getPath()); if (b != null) { ims.add(b); from0.add(f); } }
-        // 摆不下就一起缩小再来
-        for (float k = 1f; k > 0.4f; k *= 0.94f) {
+        // 照片尽量大：每个尺寸多试几种摆法，实在摆不下才一起缩小一点。吉伊卡哇小一号，给照片让地方
+        float k = 1.1f;
+        for (int round = 1; k > 0.4f; round++) {
             List<Matrix> ms = new ArrayList<>();
             List<RectF> used = new ArrayList<>();
             for (int n = 0; n < ims.size(); n++) {
                 Bitmap b = ims.get(n);
+                float z = from0.get(n).getParentFile().getName().equals("photo") ? k : k * 0.75f;
                 Matrix m = new Matrix();
-                m.postScale(k, k);
+                m.postScale(z, z);
                 m.postRotate(rnd.nextInt(17) - 8);
                 RectF r = new RectF(MARGIN, MARGIN, b.getWidth() - MARGIN, b.getHeight() - MARGIN);
                 m.mapRect(r);
                 float w = r.width(), h = r.height(), bx = -1, by = 0;
                 double best = 1e9;
-                // 从左到右分成几格，一张一格，左右可以略微出格
-                float cell = (W - 60f) / ims.size(), from = Math.max(30, 30 + n * cell - 60), to = Math.min(W - 30, 30 + (n + 1) * cell + 60);
+                // 大致从左到右一张一格，左右可以出格
+                float cell = (W - 60f) / ims.size(), from = Math.max(30, 30 + n * cell - 240), to = Math.min(W - 30, 30 + (n + 1) * cell + 240);
                 if (to - from < w) break;
-                for (int i = 0; i < 400; i++) {
+                for (int i = 0; i < 60; i++) {
                     float x = from + rnd.nextFloat() * (to - from - w), y = 20 + rnd.nextFloat() * Math.max(1, 692 - h);
                     RectF box = new RectF(x, y, x + w, y + h);
-                    if (hit(box, used, 10) || hit(box, java.util.Arrays.asList(KEEP_OUT), 0)) continue;
+                    // 转了角度的外框四角是空的，框叠一点点，照片本身基本碰不着
+                    if (hit(box, used, -24) || hit(box, java.util.Arrays.asList(KEEP_OUT), 0)) continue;
                     double s = busyness(busy, box) + rnd.nextFloat() * 9; // 越空的地方越好，留点随机
                     if (s < best) { best = s; bx = x; by = y; }
                 }
@@ -229,7 +264,7 @@ class Stickers {
                 ms.add(m);
                 used.add(new RectF(bx, by, bx + w, by + h));
             }
-            if (ms.size() < ims.size()) continue;
+            if (ms.size() < ims.size()) { if (round % 60 == 0) k *= 0.97f; continue; }
             for (int i = 0; i < ims.size(); i++) {
                 cv.drawBitmap(ims.get(i), ms.get(i), p);
                 File f = from0.get(i);
@@ -239,13 +274,42 @@ class Stickers {
                 for (float x : v) m.put(x);
                 spots.put(new JSONObject().put("file", f.getPath()).put("size", f.length()).put("full", full(f).getPath()).put("egg", !f.getParentFile().getName().equals("photo")).put("m", m));
             }
+            size = k;
             break;
         }
+        button(cv);
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         out.compress(Bitmap.CompressFormat.JPEG, 93, o);
         out.recycle();
         for (Bitmap b : ims) b.recycle();
         return o.toByteArray();
+    }
+
+    /** 没选中时的样子：半透明深色胶囊，转圈箭头加字。选中的样子在 PhotoPicker.button()，改大小两边一起改 */
+    private static void button(Canvas c) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float r = BUTTON.height() / 2, y = BUTTON.centerY();
+        p.setColor(0x80000000);
+        c.drawRoundRect(BUTTON, r, r, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2);
+        p.setColor(0x66FFFFFF);
+        c.drawRoundRect(BUTTON, r, r, p);
+        String t = "ko".equals(Locale.getDefault().getLanguage()) ? "바꾸기" : "换一批";
+        p.setTextSize(27);
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        float x = BUTTON.centerX() - (p.measureText(t) + 36) / 2;
+        p.setColor(0xFFFFFFFF);
+        p.setStrokeWidth(3.2f);
+        c.drawArc(new RectF(x, y - 12, x + 24, y + 12), -40, 290, false, p);
+        p.setStyle(Paint.Style.FILL);
+        android.graphics.Path a = new android.graphics.Path(); // 箭头接在圆弧开口的地方
+        a.moveTo(x + 24, y - 15);
+        a.lineTo(x + 24, y - 3);
+        a.lineTo(x + 12.5f, y - 5);
+        a.close();
+        c.drawPath(a, p);
+        c.drawText(t, x + 36, y + 10, p);
     }
 
     private static boolean hit(RectF a, List<RectF> l, float gap) {

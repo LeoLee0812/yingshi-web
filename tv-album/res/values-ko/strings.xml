@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">우리의 앨범</string>
     <string name="empty">아직 사진이 없어요</string>
+    <string name="delete">삭제</string>
+    <string name="sure">정말 삭제할까요? 한 번 더</string>
+    <string name="failed">삭제하지 못했어요</string>
 </resources>

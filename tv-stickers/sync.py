@@ -5,7 +5,7 @@
 选哪几张、贴在哪由投影仪自己决定，半小时换一轮（tv-clean 的 Stickers.java），不用电脑开着。
 launchd 盯着文件夹，图变了就自动同步。手动：sync.py now（同步并立刻换一批）
 """
-import fcntl, hashlib, json, pathlib, shutil, subprocess, sys, time
+import fcntl, hashlib, json, pathlib, shutil, subprocess, sys, time, unicodedata
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 import cloud
 
@@ -102,7 +102,21 @@ def adb(*a, **k): return subprocess.run([ADB, '-s', dev, *a], capture_output=Tru
 def style(f): return int(hashlib.md5(f.name.encode()).hexdigest(), 16) % 5  # 同一张照片固定一种相框
 
 
+def original(f):
+    """精裁的照片对应相册里哪一张：.cache/stickers/crops.json 里记着 {裁好的文件名: 相册里的名字}，没记就是 None"""
+    p = TMP / 'crops.json'
+    return (json.loads(p.read_text()) if p.exists() else {}).get(unicodedata.normalize('NFC', f.name))
+
+
+def alive(f):
+    """原图在云端删掉了，裁的这张也别再上桌面"""
+    return not original(f) or not cloud.NAMES.exists() or original(f) in cloud.NAMES.read_text().split()
+
+
 def files(d): return sorted(f for f in (SRC / d).iterdir() if f.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp') and not f.name.startswith('.'))
+
+
+def label(i, f): return original(f) or f'x{i:02d}'  # 跟相册同名，投影仪上删照片时能一起删掉
 
 
 def connect():
@@ -124,7 +138,7 @@ if __name__ == '__main__':
     except Exception as e: print(time.strftime('%F %T'), '云端的照片这次没备份成，下次再试：', e)
     online = connect()
     if online: cloud.introduce(adb)
-    sets = {'photo': (files('照片'), lambda f: polaroid(f, style(f))), 'chiikawa': (files('吉伊卡哇'), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f))}
+    sets = {'photo': ([f for f in files('照片') if alive(f)], lambda f: polaroid(f, style(f))), 'chiikawa': (files('吉伊卡哇'), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f))}
     sig = hashlib.md5(''.join(f'{f}{f.stat().st_size}{int(f.stat().st_mtime)}' for fs in [v[0] for v in sets.values()] + [sorted(TMP.glob('tile/*')), sorted(TMP.glob('xmas/*')), [TMP / 'config.json', pathlib.Path(__file__)]] for f in fs).encode()).hexdigest()
     force = 'now' in sys.argv[1:]
     if not force and STATE.exists() and STATE.read_text() == sig: sys.exit()
@@ -132,10 +146,10 @@ if __name__ == '__main__':
     out = TMP / 'stickers'; shutil.rmtree(out, ignore_errors=True)
     for name, (fs, make) in sets.items():
         (out / name).mkdir(parents=True)
-        for i, f in enumerate(fs): shadow(make(f)).save(out / name / f'{i:02d}.png')
+        for i, f in enumerate(fs): shadow(make(f)).save(out / name / f'{label(i, f)}.png')
     (out / 'full').mkdir()  # 桌面上选中照片放大时看的大图，编号跟贴纸一致
     for i, f in enumerate(sets['photo'][0]):
-        im = ImageOps.exif_transpose(Image.open(f)).convert('RGB'); im.thumbnail((1600, 1600), Image.LANCZOS); im.save(out / 'full' / f'{i:02d}.jpg', quality=88)
+        im = ImageOps.exif_transpose(Image.open(f)).convert('RGB'); im.thumbnail((1600, 1600), Image.LANCZOS); im.save(out / 'full' / f'{label(i, f)}.jpg', quality=88)
     (out / 'full-chiikawa').mkdir()
     for i, f in enumerate(sets['chiikawa'][0]):
         im = None if '卡片' in f.stem else cutout(f, 2)
