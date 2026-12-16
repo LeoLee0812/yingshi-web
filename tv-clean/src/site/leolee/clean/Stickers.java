@@ -81,17 +81,36 @@ class Stickers {
         if (!force && !old.isEmpty() && !old.equals(st.optString("selected"))) return;
 
         Bitmap bg = daily();
-        byte[] jpg = compose(bg, picks);
+        JSONArray spots = new JSONArray();
+        byte[] jpg = compose(bg, picks, spots);
         List<String> had = photos(st);
         JSONObject next = new JSONObject(get(base + "api/upload", "multipart/form-data; boundary=lvlvlv", form(jpg)));
         for (String id : photos(next)) if (!had.contains(id)) {
             if (!id.equals(next.optString("selected"))) post("api/wallpaper", id);
             sp.edit().putString("id", id).putString("day", today).putLong("at", now0).putBoolean("pending", false).apply();
+            spots(id, spots);
             if (had.contains(old)) post("api/delete", old);
             Log.i("YJSticker", today + " 换好了 " + picks);
             return;
         }
         throw new Exception("上传后没看到新壁纸");
+    }
+
+    /** 照片贴在哪、大图是哪张，写给按键守护：桌面上按「上」能选中照片放大看 */
+    private void spots(String id, JSONArray items) {
+        try {
+            File f = new File(dir.getParentFile(), "spots.json"), part = new File(f.getPath() + ".part");
+            try (OutputStream o = new java.io.FileOutputStream(part)) { o.write(new JSONObject().put("id", id).put("items", items).toString().getBytes("UTF-8")); }
+            if (!part.renameTo(f)) throw new Exception("改名失败");
+        } catch (Exception e) { Log.w("YJSticker", "照片位置没记下来，这一轮桌面上选不了照片", e); }
+    }
+
+    /** 贴纸对应的大图；没有就只好放大贴纸本身 */
+    private File full(File f) {
+        String stem = f.getName().substring(0, f.getName().lastIndexOf('.'));
+        File d = f.getParentFile().getParentFile();
+        File[] fs = new File(d, d.getName().equals("tg") ? "orig" : "full").listFiles((x, n) -> n.startsWith(stem + ".") && !n.endsWith(".part"));
+        return fs != null && fs.length > 0 ? fs[0] : f;
     }
 
     private static long day() {
@@ -169,7 +188,7 @@ class Stickers {
         } finally { c.disconnect(); }
     }
 
-    private byte[] compose(Bitmap src, List<File> picks) {
+    private byte[] compose(Bitmap src, List<File> picks, JSONArray spots) throws Exception {
         Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(out);
         Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
@@ -177,7 +196,8 @@ class Stickers {
         src.recycle();
         long[][] busy = busy(out);
         List<Bitmap> ims = new ArrayList<>();
-        for (File f : picks) { Bitmap b = BitmapFactory.decodeFile(f.getPath()); if (b != null) ims.add(b); }
+        List<File> from0 = new ArrayList<>();
+        for (File f : picks) { Bitmap b = BitmapFactory.decodeFile(f.getPath()); if (b != null) { ims.add(b); from0.add(f); } }
         // 摆不下就一起缩小再来
         for (float k = 1f; k > 0.4f; k *= 0.94f) {
             List<Matrix> ms = new ArrayList<>();
@@ -207,7 +227,16 @@ class Stickers {
                 used.add(new RectF(bx, by, bx + w, by + h));
             }
             if (ms.size() < ims.size()) continue;
-            for (int i = 0; i < ims.size(); i++) cv.drawBitmap(ims.get(i), ms.get(i), p);
+            for (int i = 0; i < ims.size(); i++) {
+                cv.drawBitmap(ims.get(i), ms.get(i), p);
+                File f = from0.get(i);
+                if (!f.getParentFile().getName().equals("photo")) continue; // 吉伊卡哇不用选
+                float[] v = new float[9];
+                ms.get(i).getValues(v);
+                JSONArray m = new JSONArray();
+                for (float x : v) m.put(x);
+                spots.put(new JSONObject().put("file", f.getPath()).put("size", f.length()).put("full", full(f).getPath()).put("m", m));
+            }
             break;
         }
         ByteArrayOutputStream o = new ByteArrayOutputStream();

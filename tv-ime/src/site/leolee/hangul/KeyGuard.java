@@ -23,6 +23,7 @@ import android.widget.Toast;
  * - 主页键：直接回 Aerial。固件写死了主页键只认自带桌面，不拦就会先闪一下旧桌面的升级页
  * - 语音键：正在打韩语或有 App 在听写时，按住说话、松开出字。遥控器只有按住语音键才送声音
  * - 「全部应用」键：在韩语键盘和中文输入法之间切换，连按两下清内存。它原来打开的旧桌面已经停用，按了没反应
+ * - 上键：桌面第一排往上先选中壁纸上的照片，再往上才到控制中心（PhotoPicker）
  * - 左键：桌面第一排按住两秒，拉出侧边设置栏
  * 另外负责每次开机弹一次语言选择，以及到点启动屏保（固件到点只喊自带的那个，不走安卓标准屏保）。
  */
@@ -31,6 +32,8 @@ public class KeyGuard extends AccessibilityService {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean askLanguage, dreaming, voiceMine;
     private Festive festive;
+    private PhotoPicker picker;
+    private int pickKey; // 这次按下被选照片接管了，松开也要一起拦
     private Toast toast;
     private long lastApps;
     private boolean leftMine;
@@ -60,7 +63,7 @@ public class KeyGuard extends AccessibilityService {
     private final BroadcastReceiver events = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String a = String.valueOf(i.getAction());
-            if (a.equals(Intent.ACTION_DREAMING_STARTED)) { dreaming = true; if (festive != null) festive.hide(); }
+            if (a.equals(Intent.ACTION_DREAMING_STARTED)) { dreaming = true; if (picker != null) picker.hide(); if (festive != null) festive.hide(); }
             else if (a.equals(Intent.ACTION_DREAMING_STOPPED)) { dreaming = false; if (festive != null && front.equals(Lang.HOME)) festive.show(); }
             else if (a.equals("site.leolee.FESTIVE")) { if (i.getBooleanExtra("on", true)) dress(); else festive.hide(); } // 调试用
             else if (a.equals("site.leolee.STICKERS")) stickers("now"); // 电脑同步完图库
@@ -75,6 +78,7 @@ public class KeyGuard extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         festive = new Festive(this);
+        picker = new PhotoPicker(this);
         ui.postDelayed(this::dress, 1500); // 服务重启时人可能已经停在桌面上，等不到窗口事件
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
         f.addAction(Intent.ACTION_DREAMING_STOPPED);
@@ -103,6 +107,7 @@ public class KeyGuard extends AccessibilityService {
         String pkg = String.valueOf(e.getPackageName());
         // 清理提示、自己的提示这类小窗盖在桌面上时，装饰不用撤
         if (festive != null) { if (Lang.HOME.equals(pkg)) festive.show(); else if (!SMALL.contains(pkg)) festive.hide(); }
+        if (picker != null && !Lang.HOME.equals(pkg) && !SMALL.contains(pkg)) picker.hide();
         String was = front;
         if (!SMALL.contains(pkg)) front = pkg; // 自己的盖层、提示也会报窗口变化，不能当成换了 App
         // 回到桌面：让「一键清理」看看今天的贴图壁纸换了没（换过就什么也不做）
@@ -135,6 +140,7 @@ public class KeyGuard extends AccessibilityService {
 
     private final Runnable wallpaper = new Runnable() {
         @Override public void run() {
+            if (picker != null && picker.on()) { ui.removeCallbacks(this); ui.postDelayed(this, 60000); return; } // 正看着照片，别换
             stickers(null);
             // 一直停在桌面上也要按时换：隔 5 分钟看一眼，到没到半小时由它自己判断
             ui.removeCallbacks(this);
@@ -235,6 +241,7 @@ public class KeyGuard extends AccessibilityService {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
         if (e.getKeyCode() == KeyEvent.KEYCODE_HOME) {
             if (first) {
+                if (picker != null) picker.hide();
                 if (dreaming) performGlobalAction(GLOBAL_ACTION_BACK); // 先退出屏保
                 Lang.goHome(this);
             }
@@ -252,6 +259,22 @@ public class KeyGuard extends AccessibilityService {
                 toast.show();
             }
             return true;
+        }
+        if (picker != null) {
+            int k = e.getKeyCode();
+            if (first) {
+                pickKey = 0;
+                boolean mine = false;
+                if (picker.on()) mine = picker.key(k);
+                else if (k == KeyEvent.KEYCODE_DPAD_UP && front.equals(Lang.HOME) && !dreaming) {
+                    android.view.accessibility.AccessibilityNodeInfo at = topRowFocus();
+                    mine = at != null && picker.show(bounds(at).centerX());
+                }
+                if (mine) { pickKey = k; return true; }
+            } else if (k == pickKey) {
+                if (!down) pickKey = 0;
+                return true;
+            }
         }
         if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) {
             // 短按照常移动，在最左边再按就绕到最右边；在第一排按住两秒，拉出侧边设置栏
@@ -278,6 +301,7 @@ public class KeyGuard extends AccessibilityService {
     public void onDestroy() {
         ui.removeCallbacksAndMessages(null);
         release();
+        if (picker != null) picker.destroy();
         if (festive != null) festive.destroy();
         unbind(stickers);
         try { unregisterReceiver(events); } catch (IllegalArgumentException ignored) { }

@@ -6,7 +6,7 @@
 launchd 盯着文件夹，图变了就自动同步。手动：sync.py now（同步并立刻换一批）
 """
 import fcntl, hashlib, json, pathlib, shutil, subprocess, sys, time
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 import album, tg
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -139,6 +139,9 @@ if __name__ == '__main__':
     for name, (fs, make) in sets.items():
         (out / name).mkdir(parents=True)
         for i, f in enumerate(fs): shadow(make(f)).save(out / name / f'{i:02d}.png')
+    (out / 'full').mkdir()  # 桌面上选中照片放大时看的大图，编号跟贴纸一致
+    for i, f in enumerate(sets['photo'][0]):
+        im = ImageOps.exif_transpose(Image.open(f)).convert('RGB'); im.thumbnail((1600, 1600), Image.LANCZOS); im.save(out / 'full' / f'{i:02d}.jpg', quality=88)
     if (TMP / 'tile').is_dir(): shutil.copytree(TMP / 'tile', out / 'tile')  # 影视的三张桌面封面：0 1 2.png
     if (TMP / 'xmas').is_dir(): shutil.copytree(TMP / 'xmas', out / 'xmas')  # 圣诞壁纸：15.jpg 到 26.jpg，按日期用
     (out / 'config.json').write_text(json.dumps({'token': CONF['token'], 'first': CONF.get('first', {})}))

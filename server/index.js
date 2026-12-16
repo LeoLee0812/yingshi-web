@@ -114,23 +114,37 @@ async function home(lang) {
   return rows.filter((r) => r.items.length || r.pending);
 }
 
-async function image(u, res) {
+// small：电视上的海报只有两百来像素宽，原图大的先缩到 480 再给，投影仪解码快、省内存
+async function image(u, res, small) {
   const f = diskPath('img', u, '.bin');
-  if (fs.existsSync(f)) {
-    res.writeHead(200, { 'content-type': fs.readFileSync(`${f}.type`, 'utf8') || 'image/jpeg', 'cache-control': 'public, max-age=604800' });
-    fs.createReadStream(f).pipe(res);
-    return;
+  if (small) {
+    if (!fs.existsSync(f)) await fetchImage(u, f);
+    const s = `${f}.480.jpg`;
+    if (!fs.existsSync(s) && fs.statSync(f).size > 60000) {
+      const tmp = `${s}.${process.pid}.${Math.random().toString(36).slice(2)}.jpg`;
+      const ok = await new Promise((done) => execFile('/usr/bin/sips', ['-Z', '480', '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', f, '--out', tmp], (e) => done(!e)));
+      if (ok && fs.existsSync(tmp)) fs.renameSync(tmp, s);
+    }
+    if (fs.existsSync(s)) {
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800' });
+      return fs.createReadStream(s).pipe(res);
+    }
   }
+  if (!fs.existsSync(f)) await fetchImage(u, f);
+  res.writeHead(200, { 'content-type': fs.readFileSync(`${f}.type`, 'utf8') || 'image/jpeg', 'cache-control': 'public, max-age=604800' });
+  fs.createReadStream(f).pipe(res);
+}
+async function fetchImage(u, f) {
   const host = new URL(u).hostname;
   const headers = /doubanio\.com$/.test(host) ? { referer: 'https://movie.douban.com/' } : {};
   const r = await smartFetch(u, { prefer: 'direct', timeout: 15000, headers });
   const type = r.headers.get('content-type') || 'image/jpeg';
   const buf = Buffer.from(await r.arrayBuffer());
   if (!/^image\//.test(type) && buf[0] !== 0xff && buf[0] !== 0x89) throw new Error('不是图片');
-  fs.writeFileSync(f, buf);
   fs.writeFileSync(`${f}.type`, type.startsWith('image/') ? type : 'image/jpeg');
-  res.writeHead(200, { 'content-type': type.startsWith('image/') ? type : 'image/jpeg', 'cache-control': 'public, max-age=604800' });
-  res.end(buf);
+  const tmp = `${f}.${process.pid}.${Math.random().toString(36).slice(2)}`;
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, f);
 }
 
 async function route(req, res) {
@@ -243,7 +257,7 @@ async function route(req, res) {
   if (p === '/img') {
     const u = safeUrl(q('u'));
     if (!u) return json(res, 400, { error: 'bad url' });
-    return image(u, res);
+    return image(u, res, q('s') === '1');
   }
 
   if (p === '/api/history') {

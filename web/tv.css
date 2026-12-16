@@ -95,7 +95,7 @@ html.tv main { padding: 0; }
 
 /* ---------- 分页海报墙：标签一排 + 两行海报，一屏装下 ---------- */
 .tvwall { padding: 2.2vh 36px 0; }
-.tvtabs { display: flex; white-space: nowrap; overflow: hidden; margin-bottom: 2.6vh; }
+.tvtabs { display: flex; white-space: nowrap; overflow: hidden; margin-bottom: 4.6vh; } /* 下面的海报选中会放大，离远点免得两块黄色粘在一起 */
 .tvtab {
   flex: none;
   margin-right: 10px;

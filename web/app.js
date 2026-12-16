@@ -20,7 +20,7 @@ $('#brand').textContent = t.brand;
 $('#q').placeholder = t.search;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const img = (u) => (u ? `/img?u=${encodeURIComponent(u)}` : '');
+const img = (u) => (u ? `/img?${TV ? 's=1&' : ''}u=${encodeURIComponent(u)}` : '');
 const hasHangul = (s) => /[가-힣]/.test(s || '');
 
 async function api(path, opts) {
@@ -129,7 +129,7 @@ function koMeta(s) {
 // ---------- 卡片 ----------
 function card({ href, cover, title, rate, tag, prog, wide, db }) {
   return `<a class="card${wide ? ' wide' : ''}" href="${esc(href)}"${db ? ` data-db="${esc(db)}"` : ''}>
-    <div class="pic"><span class="noimg">${esc(title)}</span>${cover ? `<img loading="lazy" decoding="async" ${TV ? 'data-src' : 'src'}="${esc(img(cover))}" alt="" onerror="this.remove()">` : ''}${rate ? `<span class="rate">${esc(Number(rate).toFixed(1))}</span>` : ''}${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${prog ? `<span class="prog"><i style="width:${Math.round(Math.min(1, prog) * 100)}%"></i></span>` : ''}</div>
+    <div class="pic"><span class="noimg"></span>${cover ? `<img loading="lazy" decoding="async" ${TV ? 'data-src' : 'src'}="${esc(img(cover))}" alt="" onerror="this.remove()">` : ''}${rate ? `<span class="rate">${esc(Number(rate).toFixed(1))}</span>` : ''}${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${prog ? `<span class="prog"><i style="width:${Math.round(Math.min(1, prog) * 100)}%"></i></span>` : ''}</div>
     <div class="t">${esc(title)}</div></a>`;
 }
 const doubanCard = (it, anime) => card({
@@ -1062,7 +1062,7 @@ function tvWall(tabs, opts = {}) {
   const picH = Math.floor((h - gap - titleH * 2) / 2);
   const cw = Math.floor(picH / 1.5);
   const avail = innerWidth - 2 * 36;
-  W.cols = Math.max(3, Math.floor((avail + gap) / (cw + gap)));
+  W.cols = Math.max(3, Math.min(7, Math.floor((avail + gap) / (cw + gap)))); // 一页最多 14 张，投影仪画得过来，也看得清
   grid.style.gridTemplateColumns = `repeat(${W.cols}, ${cw}px)`;
   grid.style.gridRowGap = `${gap}px`;
   grid.style.setProperty('--pic-h', `${picH}px`);
@@ -1078,6 +1078,14 @@ function tvWall(tabs, opts = {}) {
       : W.tabs[tabIdx].pending ? skCards(W.size) : `<div class="empty">${esc(W.opts.empty || '')}</div>`;
     $('.tvdots').innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => `<i${i === W.page ? ' class="on"' : ''}></i>`).join('') : '';
     observeKo(grid);
+    // 这一页画完了，再把下一页的海报先取到缓存里，翻页不用等
+    clearTimeout(W.ahead);
+    W.ahead = setTimeout(() => {
+      for (const c of cards.slice((W.page + 1) * W.size, (W.page + 2) * W.size)) {
+        const m = /data-src="([^"]+)"/.exec(c);
+        if (m) new Image().src = m[1].replace(/&amp;/g, '&');
+      }
+    }, 1500);
     if (focusIdx !== undefined && W.n) grid.children[Math.max(0, Math.min(focusIdx, W.n - 1))].focus({ preventScroll: true });
   };
   W.show(0, 0);
@@ -1116,7 +1124,7 @@ function wallKey(dir, el) {
     const tabs = document.querySelectorAll('.tvtab');
     if (dir === 'left' || dir === 'right') {
       const j = i + (dir === 'left' ? -1 : 1);
-      if (j >= 0 && j < tabs.length) { tabs[j].focus({ preventScroll: true }); clearTimeout(W.tabTimer); W.tabTimer = setTimeout(() => W.show(j, 0), 180); }
+      if (j >= 0 && j < tabs.length) { tabs.forEach((b, n) => b.classList.toggle('on', n === j)); tabs[j].focus({ preventScroll: true }); clearTimeout(W.tabTimer); W.tabTimer = setTimeout(() => W.show(j, 0), 180); }
       return true;
     }
     if (dir === 'down') { if (W.tab !== i) W.show(i, 0); if (W.n) W.grid.children[0].focus({ preventScroll: true }); return true; }
