@@ -75,9 +75,9 @@ bash tv-app/build.sh                            # 不用 Gradle，产物 tv-app/
 
 桌面照片放大看：桌面第一排按「上」选中壁纸上的照片（浮起加白框），左右换，确认键放大，再按「上」才到控制中心。从控制中心按「下」也先回到照片。吉伊卡哇贴纸同样能选，按确认是彩蛋。`tv-clean` 每次换壁纸把照片位置写进 `files/spots.json`，`tv-ime` 的 `PhotoPicker.java` 照着位置盖一层画出来；大图由 `sync.py` 放在 `stickers/full/`。
 
-相册（`tv-album/` + `tv-stickers/album.py`）：照片存在投影仪本机，电脑关着也能看。`sync.py` 以 `~/Pictures/我们的相册/` 为准同步，加了就传、删了就删；投影仪自己从群里收到、还没搬回电脑的照片也会一起显示。`bash tv-album/build.sh` 打包，`adb install -r -g tv-album/out/album.apk` 安装（`-g` 给读照片的权限）。确认键放大，放大后 6 秒换一张。
+相册（`tv-album/`）：照片存在投影仪本机，电脑关着、断了网也能看。照片以云端相册为准，由 `tv-clean` 的 `Cloud.java` 拉下来放进 `files/album`，云端加了就下载、删了就跟着删。`bash tv-album/build.sh` 打包，`adb install -r -g tv-album/out/album.apk` 安装（`-g` 给读照片的权限）。确认键放大，放大后 6 秒换一张。
 
-群里发照片自动上桌面（可选）：建一个 Telegram 机器人，关掉隐私模式后拉进群，在 `.cache/stickers/telegram.json` 写 `{"token": "机器人密钥", "chat": 群号}`（权限设 600）。电脑（`tv-stickers/tg.py`，每 10 分钟）和投影仪（`tv-clean` 的 `TgPhotos.java`，停在桌面时每 5 分钟）都会去取，因为机器人的消息只留 24 小时；取到的照片进贴图图库和相册，两边不会重复。
+云端相册（可选，另一个仓库）：照片存在私有对象存储里，Telegram 群里发的由机器人推上去，也能在网站上传。接口只用到两个：`GET /api/photos` 返回 `[{name, v, size}]`，`GET /p/web/<name>` 返回 JPG，都带 `Authorization: Bearer 只读钥匙`。在 `.cache/stickers/cloud.json` 写 `{"url": "网站地址", "token": "只读钥匙"}`（权限设 600），`sync.py` 会交给投影仪一次，之后投影仪联网就自己拉（停在桌面时每 5 分钟），不用电脑。后来传的照片由投影仪自己做相框（`Frame.java`）混进桌面贴图；电脑只往 `~/Pictures/我们的相册/` 下载原图备份，只加不删。
 
 相册：`~/Pictures/我们的相册/` 里有照片时，`/love/album` 提供给影视里的相册页，只认本机和投影仪的地址；目录可用环境变量 `YS_ALBUM` 改。
 

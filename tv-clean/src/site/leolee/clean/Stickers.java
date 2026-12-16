@@ -109,7 +109,7 @@ class Stickers {
     private File full(File f) {
         String stem = f.getName().substring(0, f.getName().lastIndexOf('.'));
         File d = f.getParentFile().getParentFile();
-        File[] fs = new File(d, d.getName().equals("tg") ? "orig" : f.getParentFile().getName().equals("photo") ? "full" : "full-chiikawa").listFiles((x, n) -> n.startsWith(stem + ".") && !n.endsWith(".part"));
+        File[] fs = (d.getName().equals("cloud") ? new File(d.getParentFile(), "album") : new File(d, f.getParentFile().getName().equals("photo") ? "full" : "full-chiikawa")).listFiles((x, n) -> n.startsWith(stem + ".") && !n.endsWith(".part"));
         return fs != null && fs.length > 0 ? fs[0] : f;
     }
 
@@ -147,9 +147,12 @@ class Stickers {
         List<File> all = new ArrayList<>(), out = new ArrayList<>();
         if (fs != null) Collections.addAll(all, fs);
         Collections.shuffle(all, rnd);
-        if (kind.equals("photo")) { // 刚从群里收到、电脑还没搬走的排最前面，没贴过的先贴
-            File[] tg = new File(dir.getParentFile(), "tg/photo").listFiles((d, f) -> f.endsWith(".png"));
-            if (tg != null) for (File f : tg) all.add(0, f);
+        if (kind.equals("photo")) { // 后来传的照片由 Cloud 做好贴纸，跟电脑裁好的混着抽；刚拉到的排最前面
+            File[] cs = new File(dir.getParentFile(), "cloud/photo").listFiles((d, f) -> f.endsWith(".png"));
+            if (cs != null) Collections.addAll(all, cs);
+            Collections.shuffle(all, rnd);
+            long hot = System.currentTimeMillis() - 10 * 60 * 1000;
+            if (cs != null) for (File f : cs) if (f.lastModified() > hot) { all.remove(f); all.add(0, f); }
         }
         String seen = sp.getString("seen_" + kind, "");
         for (File f : all) if (out.size() < n && !seen.contains(f.getName())) out.add(f);

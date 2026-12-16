@@ -25,8 +25,8 @@ public class StickerService extends Service {
         synchronized (StickerService.class) { if (busy) return; busy = true; }
         new Thread(() -> {
             boolean fresh = now;
-            try { if (new TgPhotos(getApplicationContext()).poll() > 0) fresh = true; } // 群里来了新照片，马上换一批
-            catch (Throwable e) { Log.w("YJSticker", "群里的照片这次没收成，下次再试：" + e); }
+            try { if (new Cloud(getApplicationContext()).poll() > 0) fresh = true; } // 云端来了新照片，马上换一批
+            catch (Throwable e) { Log.w("YJSticker", "云端的照片这次没拉成，下次再试：" + e); }
             try { new Stickers(getApplicationContext()).run(fresh); }
             catch (Throwable e) { Log.w("YJSticker", "贴图壁纸没换成，下次回桌面再试", e); }
             finally { synchronized (StickerService.class) { busy = false; } }
