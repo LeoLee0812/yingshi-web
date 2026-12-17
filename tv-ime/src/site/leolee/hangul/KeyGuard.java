@@ -85,7 +85,8 @@ public class KeyGuard extends AccessibilityService {
     protected void onServiceConnected() {
         festive = new Festive(this);
         picker = new PhotoPicker(this, () -> stickers("swap"), () -> themes.show());
-        themes = new ThemePicker(this, n -> { picker.showTheme(); picker.follow(); retheme(n); });
+        // 选完主题回到第一排第一个图标。以前停在「主题」按钮上转圈，那层一撤焦点就露在控制中心上，像是跳过去了
+        themes = new ThemePicker(this, n -> { picker.hide(); retheme(n); ui.postDelayed(this::firstIcon, 250); });
         lamp = new LampBar(this);
         lamp.restore();
         sweet = new Sweet(this);
@@ -259,6 +260,21 @@ public class KeyGuard extends AccessibilityService {
     private boolean topRow(android.graphics.Rect r) {
         int w = getResources().getDisplayMetrics().widthPixels;
         return r.width() > w * 0.1 && r.width() < w * 0.3 && r.top > w * 0.35 && r.top < w * 0.45;
+    }
+
+    /** 把桌面焦点放到第一排最左边的图标上 */
+    private void firstIcon() {
+        android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || !Lang.HOME.contentEquals(String.valueOf(root.getPackageName()))) return;
+        android.view.accessibility.AccessibilityNodeInfo best = leftmost(root, null, new int[]{300});
+        if (best != null) best.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS);
+    }
+
+    private android.view.accessibility.AccessibilityNodeInfo leftmost(android.view.accessibility.AccessibilityNodeInfo n, android.view.accessibility.AccessibilityNodeInfo best, int[] left) {
+        if (n == null || left[0]-- <= 0) return best;
+        if (n.isFocusable() && topRow(bounds(n)) && (best == null || bounds(n).left < bounds(best).left)) best = n;
+        for (int i = 0; i < n.getChildCount(); i++) best = leftmost(n.getChild(i), best, left);
+        return best;
     }
 
     /** 已经在最左边：把焦点送到同一排最右边。桌面自己到头是停住的。返回是否接管了这次按键 */

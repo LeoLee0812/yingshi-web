@@ -2,8 +2,8 @@
 <!-- 投影仪用的韩语键盘 + 语言切换 + 按键守护；桌面图标打开的是韩语 / 中文选择 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="site.leolee.hangul"
-    android:versionCode="17"
-    android:versionName="1.14">
+    android:versionCode="18"
+    android:versionName="1.15">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
     <!-- 切换输入法和系统语言要用，装好后用 adb 授权一次 -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
