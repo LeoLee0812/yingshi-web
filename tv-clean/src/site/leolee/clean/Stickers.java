@@ -232,6 +232,14 @@ class Stickers {
         Canvas cv = new Canvas(out);
         Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
         cv.drawBitmap(src, null, new RectF(0, 0, W, H), p);
+        // 给相册 App 当背景：这套主题的底图（不带照片）存一张 320×180 小图，它放大铺满就是虚化
+        try {
+            Bitmap small = Bitmap.createScaledBitmap(src, 320, 180, true);
+            File f = new File(dir.getParentFile(), "theme-bg.jpg"), part = new File(f.getPath() + ".part");
+            try (OutputStream o = new java.io.FileOutputStream(part)) { small.compress(Bitmap.CompressFormat.JPEG, 85, o); }
+            small.recycle();
+            if (!part.renameTo(f)) part.delete();
+        } catch (Exception e) { Log.w("YJSticker", "相册背景没存上", e); }
         src.recycle();
         long[][] busy = busy(out);
         List<Bitmap> ims = new ArrayList<>();

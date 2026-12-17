@@ -57,8 +57,33 @@ class AlbumView extends View {
 
     AlbumView(Context c) { super(c); setFocusable(true); setLayerType(LAYER_TYPE_HARDWARE, null); }
 
+    // ---------- 主题：背景用桌面现在那套的底图（tv-clean 换壁纸时存的小图），虚化压暗；颜色跟主题走 ----------
+    private static final File BACK = new File(HOME, "theme-bg.jpg");
+    private Bitmap back;
+    private long backAt;
+    private int accent = 0xFFFF8FAB; // 选中框、页码点、日期的颜色
+    private String deco = "";
+
+    /** 跟按键守护（tv-ime）要现在是哪套主题：1 吉伊卡哇 3 圣诞 4 风景 · 照片，没装就用默认 */
+    private void theme() {
+        int n = -1;
+        try {
+            android.os.Bundle b = getContext().getContentResolver().call(android.net.Uri.parse("content://site.leolee.hangul.theme"), "theme", null, null);
+            if (b != null) n = b.getInt("n", -1);
+        } catch (RuntimeException e) { Log.w("YJAlbum", "问不到主题", e); }
+        accent = n == 3 ? 0xFFFF6B6B : n == 1 ? 0xFFFFA7C4 : 0xFFFFC56B;
+        deco = n == 3 ? "❄" : n == 1 ? "♡" : "";
+        if (BACK.lastModified() != backAt) {
+            backAt = BACK.lastModified();
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inPreferredConfig = Bitmap.Config.RGB_565;
+            back = BitmapFactory.decodeFile(BACK.getPath(), o); // 只有 320×180，放大铺满就是虚化
+        }
+    }
+
     /** 回到前台：重新看一遍有哪些照片，停在原来那张上 */
     void start() {
+        theme();
         scan();
         shown = true;
         if (full) show(at);
@@ -82,6 +107,8 @@ class AlbumView extends View {
         at = Math.max(0, Math.min(at, list.size() - 1));
         for (int i = 0; i < list.size(); i++) if (stem(list.get(i)).equals(now)) at = i;
     }
+
+    private static boolean ko() { return "ko".equals(Locale.getDefault().getLanguage()); }
 
     private static String stem(File f) { String n = f.getName(); return n.substring(0, n.lastIndexOf('.')); }
 
@@ -172,19 +199,25 @@ class AlbumView extends View {
     protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight();
         if (full && !list.isEmpty()) { drawFull(c, w, h); return; }
-        c.drawRect(0, 0, w, h, bg);
+        if (back != null) {
+            r.set(0, 0, w, h);
+            p.setColor(0xFFFFFFFF);
+            c.drawBitmap(back, null, r, p);
+            c.drawColor(0x8C140C0A); // 压暗，拍立得和字才看得清
+        } else c.drawRect(0, 0, w, h, bg);
         p.setTypeface(Typeface.DEFAULT_BOLD);
         p.setTextAlign(Paint.Align.CENTER);
         p.setColor(0xFFFFF3E4);
         p.setTextSize(h * 0.046f);
-        c.drawText(getResources().getString(R.string.app_name), w / 2, h * 0.085f, p);
+        String title = getResources().getString(R.string.app_name);
+        c.drawText(deco.isEmpty() ? title : deco + "  " + title + "  " + deco, w / 2, h * 0.085f, p);
         if (list.isEmpty()) { p.setTextSize(h * 0.034f); c.drawText(getResources().getString(R.string.empty), w / 2, h / 2, p); return; }
         int page = at / SIZE * SIZE, end = Math.min(list.size(), page + SIZE);
         for (int i = page; i < end; i++) if (i != at) card(c, i, h);
         card(c, at, h); // 选中的最后画，压在旁边的上面
         int pages = (list.size() + SIZE - 1) / SIZE;
         for (int i = 0; i < pages; i++) {
-            p.setColor(i == page / SIZE ? 0xFFFF8FAB : 0x59FFF3E4);
+            p.setColor(i == page / SIZE ? accent : 0x59FFF3E4);
             c.drawCircle(w / 2 + (i - (pages - 1) / 2f) * h * 0.026f, h * 0.955f, h * 0.006f, p);
         }
     }
@@ -197,7 +230,7 @@ class AlbumView extends View {
         float round = h * 0.006f;
         if (i == at) {
             float e = h * 0.007f;
-            p.setColor(0xFFFF8FAB);
+            p.setColor(accent);
             c.drawRoundRect(r.left - e, r.top - e, r.right + e, r.bottom + e, round + e, round + e, p);
         } else {
             p.setColor(0x40000000);
@@ -205,6 +238,15 @@ class AlbumView extends View {
         }
         p.setColor(0xFFFFFCF6);
         c.drawRoundRect(r, round, round, p);
+        // 底下白边写哪天几点发的（周几）；早期没时间的照片就空着
+        String when = site.leolee.shared.When.of(stem(list.get(i)), ko());
+        if (when != null) {
+            p.setTypeface(Typeface.DEFAULT);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(h * 0.02f);
+            p.setColor(0xFF8A7466);
+            c.drawText(when, r.centerX(), r.bottom - h * 0.017f, p);
+        }
         r.set(r.left + h * 0.012f, r.top + h * 0.012f, r.right - h * 0.012f, r.bottom - h * 0.05f);
         Bitmap b = get(list.get(i), (int) r.width(), (int) r.height(), false);
         if (b == null) { p.setColor(0xFFE9DFD2); c.drawRect(r, p); }
@@ -233,6 +275,16 @@ class AlbumView extends View {
             r.set((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2);
             p.setColor(0xFFFFFFFF);
             c.drawBitmap(b, null, r, p);
+        }
+        String when = site.leolee.shared.When.of(stem(list.get(at)), ko());
+        if (when != null) {
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setTextSize(h * 0.03f);
+            p.setColor(0xF2FFFFFF);
+            p.setShadowLayer(h * 0.008f, 0, 0, 0xCC000000);
+            c.drawText(when, h * 0.045f, h * 0.075f, p);
+            p.clearShadowLayer();
         }
         String s = getResources().getString(del == 2 ? R.string.sure : R.string.delete);
         p.setTypeface(Typeface.DEFAULT_BOLD);

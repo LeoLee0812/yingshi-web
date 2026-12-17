@@ -389,6 +389,19 @@ class PhotoPicker {
                 c.drawBitmap(b, null, r, p);
             }
             c.restore();
+            // 放大看详情时才写哪天几点发的（平时桌面上不写）
+            String when = t > 0.5f ? site.leolee.shared.When.of(s.full.getName() + " " + s.file.getName(), Lang.korean()) : null;
+            if (when != null) {
+                p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(30 * k);
+                p.setColor(0xFFFFFFFF);
+                p.setAlpha((int) (255 * Math.min(1, (t - 0.5f) * 2)));
+                p.setShadowLayer(8 * k, 0, 0, 0xCC000000);
+                c.drawText(when, w / 2, h - 22 * k, p);
+                p.clearShadowLayer();
+                p.setAlpha(255);
+            }
         }
 
         /** 选中的按钮：白底深字、放大一点，正好盖住壁纸里画的那个（Stickers.button()）；换的时候箭头转圈 */
