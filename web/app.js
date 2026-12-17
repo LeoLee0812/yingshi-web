@@ -394,7 +394,11 @@ async function watch(params) {
     // 25 秒还没开始播就当这条线路不行
     P.stallTimer = setTimeout(() => { if (video.readyState < 3) fallback(); }, 25000);
     if (window.Hls?.isSupported()) {
-      hls = new window.Hls({ maxBufferLength: 45, backBufferLength: 90, fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 });
+      // 投影仪只有 823MB 内存：缓冲放太多，片子越放越吃内存，系统一缺内存声音就断。电脑上照旧多缓冲一点
+      const tv = /YingshiTV/.test(navigator.userAgent) || /[?&]tv\b/.test(location.search);
+      hls = new window.Hls(tv
+        ? { maxBufferLength: 20, maxMaxBufferLength: 30, maxBufferSize: 20 * 1000 * 1000, backBufferLength: 10, fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 }
+        : { maxBufferLength: 45, backBufferLength: 90, fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 });
       P.hls = hls;
       hls.on(window.Hls.Events.ERROR, (_, d) => {
         if (!d.fatal) return;
