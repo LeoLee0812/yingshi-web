@@ -241,7 +241,7 @@ class Slides extends View {
         float in = Math.min(1, (t - born) / 1500f);
         if (in < 1) c.drawColor((int) (255 * (1 - in)) << 24); // 刚进屏保从黑里慢慢亮起来
         if (!on) return;
-        if (way >= 0) postInvalidateOnAnimation(); else postInvalidateDelayed(30);
+        if (way >= 0) postInvalidateOnAnimation(); else postInvalidateDelayed(50); // 静止时 20 帧够了，换照片时跟屏幕刷新走
     }
 
     private void back(Canvas c, Shot s, int alpha, int w, int h) {
@@ -417,18 +417,48 @@ class Slides extends View {
         }
     }
 
+    /**
+     * 左下角的时钟、日期和纪念日。一分钟才变一次，所以画成一张小图存着，每帧只贴图；
+     * 以前每帧都新建字体和日期格式、给字加阴影，光这一块就占了屏保一大半的处理器
+     */
     private void clock(Canvas c, int h) {
-        Date d = new Date();
-        p.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        p.setTextAlign(Paint.Align.LEFT);
-        p.setColor(0xE6FFF6EC);
-        p.setShadowLayer(h * 0.008f, 0, h * 0.002f, 0x80000000);
-        p.setTextSize(h * 0.062f);
-        c.drawText(new SimpleDateFormat("H:mm", Locale.US).format(d), h * 0.06f, h * 0.915f, p);
-        p.setTextSize(h * 0.024f);
+        long minute = System.currentTimeMillis() / 60000;
+        if (face == null || minute != faceAt) { faceAt = minute; face = face(h, face); }
+        c.drawBitmap(face, h * 0.04f, h * 0.98f - face.getHeight(), null);
+    }
+
+    private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL);
+    private final SimpleDateFormat hm = new SimpleDateFormat("H:mm", Locale.US);
+    private Bitmap face;
+    private long faceAt = -1;
+
+    private Bitmap face(int h, Bitmap old) {
         boolean ko = "ko".equals(Locale.getDefault().getLanguage());
-        c.drawText(new SimpleDateFormat(ko ? "M월 d일 EEEE" : "M月d日 EEEE", Locale.getDefault()).format(d), h * 0.062f, h * 0.95f, p);
-        p.clearShadowLayer();
-        p.setColor(0xFFFFFFFF);
+        Date d = new Date();
+        int bw = (int) (h * 0.62f), bh = (int) (h * 0.2f);
+        Bitmap b = old != null && old.getWidth() == bw && old.getHeight() == bh ? old : Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        b.eraseColor(0);
+        Canvas c = new Canvas(b);
+        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setTypeface(light);
+        q.setColor(0xE6FFF6EC);
+        q.setShadowLayer(h * 0.008f, 0, h * 0.002f, 0x80000000);
+        float x = h * 0.02f, base = bh - h * 0.03f;
+        q.setTextSize(h * 0.024f);
+        c.drawText(new SimpleDateFormat(ko ? "M월 d일 EEEE" : "M月d日 EEEE", Locale.getDefault()).format(d), x + h * 0.002f, base, q);
+        q.setTextSize(h * 0.062f);
+        String t = hm.format(d);
+        c.drawText(t, x, base - h * 0.035f, q);
+        // 时钟右边：在一起第几天，下面一行小字倒数下一个节点
+        if (site.leolee.shared.Love.day() > 0) {
+            float lx = x + q.measureText(t) + h * 0.035f;
+            q.setColor(0xFFFFB3C6);
+            q.setTextSize(h * 0.028f);
+            c.drawText("♥ " + site.leolee.shared.Love.days(ko), lx, base - h * 0.067f, q);
+            q.setColor(0xCCFFF6EC);
+            q.setTextSize(h * 0.022f);
+            c.drawText(site.leolee.shared.Love.countdown(ko), lx + h * 0.003f, base - h * 0.035f, q);
+        }
+        return b;
     }
 }

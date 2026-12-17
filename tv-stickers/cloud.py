@@ -13,6 +13,8 @@ NAMES = ROOT / '.cache/stickers/cloud.names'  # 云端现在有哪些照片
 PUSHED = ROOT / '.cache/stickers/cloud.pushed'
 OUT = pathlib.Path.home() / 'Pictures/我们的相册'
 REMOTE = '/sdcard/Android/data/site.leolee.clean/files'
+# 键盘那个 App（tv-ime）也要一份：它每 15 秒问一次有没有人比心、发照片
+REMOTES = (REMOTE, '/sdcard/Android/data/site.leolee.hangul/files')
 
 
 def get(c, path):
@@ -42,4 +44,4 @@ def introduce(adb):
     if not CONF.exists(): return
     sig = hashlib.md5(CONF.read_bytes()).hexdigest()
     if PUSHED.exists() and PUSHED.read_text() == sig: return
-    if adb('push', str(CONF), f'{REMOTE}/cloud.json').returncode == 0: PUSHED.write_text(sig)
+    if all(adb('push', str(CONF), f'{r}/cloud.json').returncode == 0 for r in REMOTES): PUSHED.write_text(sig)

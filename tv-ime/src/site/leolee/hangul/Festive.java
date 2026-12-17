@@ -50,6 +50,15 @@ class Festive {
         if (theme == Theme.XMAS) ui.postDelayed(start, 1200);
     }
 
+    /** 纪念日牌摆在哪：圣诞倒数牌挂着就排在它右边 */
+    int badgeX() {
+        if (!(snow instanceof Snow) || ((Snow) snow).tip == null) return 500;
+        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setTextSize(30);
+        q.setFakeBoldText(true);
+        return (int) (500 + q.measureText(((Snow) snow).tip) + 48 + 16);
+    }
+
     void hide() {
         ui.removeCallbacks(start);
         if (snow != null) {
@@ -194,7 +203,7 @@ class Festive {
     }
 
     private static class Snow extends View {
-        private static final int N = 42, STEP = 40; // 每秒 25 帧，投影仪处理器弱，够顺滑就行
+        private static final int N = 42, STEP = 66; // 每秒 15 帧：雪下得慢看不出差别，桌面闲着时处理器能省一半
         private static final int[] BULB = {0xFFFF5A4F, 0xFFFFC94D, 0xFF5AD27A, 0xFF5AB4FF, 0xFFFF8AC4};
         private final float[] x = new float[N], y = new float[N], r = new float[N], vy = new float[N], ph = new float[N];
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG), wire = new Paint(Paint.ANTI_ALIAS_FLAG);

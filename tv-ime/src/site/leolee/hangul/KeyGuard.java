@@ -33,6 +33,8 @@ public class KeyGuard extends AccessibilityService {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean askLanguage, dreaming, voiceMine;
     private Festive festive;
+    private Sweet sweet;
+    private Pulse pulse;
     private PhotoPicker picker;
     private ThemePicker themes;
     private LampBar lamp;
@@ -67,8 +69,8 @@ public class KeyGuard extends AccessibilityService {
     private final BroadcastReceiver events = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String a = String.valueOf(i.getAction());
-            if (a.equals(Intent.ACTION_DREAMING_STARTED)) { dreaming = true; if (picker != null) { picker.hide(); themes.hide(); lamp.hide(); } if (festive != null) festive.hide(); }
-            else if (a.equals(Intent.ACTION_DREAMING_STOPPED)) { dreaming = false; if (festive != null && front.equals(Lang.HOME)) festive.show(); }
+            if (a.equals(Intent.ACTION_DREAMING_STARTED)) { dreaming = true; if (picker != null) { picker.hide(); themes.hide(); lamp.hide(); } if (festive != null) festive.hide(); if (sweet != null) sweet.hideBadge(); }
+            else if (a.equals(Intent.ACTION_DREAMING_STOPPED)) { dreaming = false; if (festive != null && front.equals(Lang.HOME)) { festive.show(); badge(); } }
             else if (a.equals("site.leolee.FESTIVE")) { if (i.getBooleanExtra("on", true)) dress(); else festive.hide(); } // 调试用
             else if (a.equals("site.leolee.STICKERS")) stickers("now"); // 电脑同步完图库
             else if (a.equals("site.leolee.THEME")) retheme(i.getIntExtra("n", 0)); // 影视里选了主题
@@ -86,6 +88,13 @@ public class KeyGuard extends AccessibilityService {
         themes = new ThemePicker(this, n -> { picker.showTheme(); picker.follow(); retheme(n); });
         lamp = new LampBar(this);
         lamp.restore();
+        sweet = new Sweet(this);
+        pulse = new Pulse(this, new Pulse.Sink() {
+            // 停在桌面或屏保上就马上放；在看片时比心先攒着，照片弹窗照样弹，只是小一号
+            @Override public void hearts(String from, int n) { sweet.hearts(from, n, busy()); }
+            @Override public void photos(String from, int n, android.graphics.Bitmap thumb) { sweet.photo(from, n, thumb, busy()); stickers("now"); }
+        });
+        pulse.start();
         ui.postDelayed(this::dress, 1500); // 服务重启时人可能已经停在桌面上，等不到窗口事件
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
         f.addAction(Intent.ACTION_DREAMING_STOPPED);
@@ -113,17 +122,23 @@ public class KeyGuard extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         String pkg = String.valueOf(e.getPackageName());
         // 清理提示、自己的提示这类小窗盖在桌面上时，装饰不用撤
-        if (festive != null) { if (Lang.HOME.equals(pkg)) { if (!dreaming) festive.show(); } else if (!SMALL.contains(pkg)) festive.hide(); }
+        if (festive != null) { if (Lang.HOME.equals(pkg)) { if (!dreaming) { festive.show(); badge(); } } else if (!SMALL.contains(pkg)) { festive.hide(); sweet.hideBadge(); } }
         if (picker != null && !Lang.HOME.equals(pkg) && !SMALL.contains(pkg)) { picker.hide(); themes.hide(); lamp.hide(); }
         String was = front;
         if (!SMALL.contains(pkg)) front = pkg; // 自己的盖层、提示也会报窗口变化，不能当成换了 App
         // 回到桌面：让「一键清理」看看今天的贴图壁纸换了没（换过就什么也不做）
-        if (front.equals(Lang.HOME) && !was.equals(front)) { ui.removeCallbacks(wallpaper); ui.postDelayed(wallpaper, 3000); }
+        if (front.equals(Lang.HOME) && !was.equals(front)) { ui.removeCallbacks(wallpaper); ui.postDelayed(wallpaper, 3000); if (!dreaming && sweet != null) sweet.home(); }
         if (askLanguage && Lang.HOME.contentEquals(String.valueOf(e.getPackageName()))) {
             ui.removeCallbacks(ask);
             ui.postDelayed(ask, 300);
         }
     }
+
+    /** 在看片或别的 App 里（不是桌面也不是屏保） */
+    private boolean busy() { return !dreaming && !front.equals(Lang.HOME); }
+
+    /** 纪念日牌：跟圣诞装饰一起挂在桌面上，排在倒数牌右边 */
+    private void badge() { if (sweet != null && festive != null) sweet.showBadge(festive.badgeX()); }
 
     /** 无操作到点了：启动系统设置里选的屏保。接着 HDMI（玩游戏机）或正在出声时不打扰 */
     private void dream() {
@@ -159,7 +174,7 @@ public class KeyGuard extends AccessibilityService {
     private void retheme(int n) {
         Theme.pick(this, n);
         stickers("theme:" + n);
-        if (festive != null && front.equals(Lang.HOME) && !dreaming) { festive.hide(); festive.show(); }
+        if (festive != null && front.equals(Lang.HOME) && !dreaming) { festive.hide(); festive.show(); sweet.hideBadge(); badge(); }
     }
 
     /** 控制中心现在是不是展开着：焦点落在那块面板里就是。展开就接上亮度条，收起就撤掉 */
@@ -196,6 +211,7 @@ public class KeyGuard extends AccessibilityService {
         android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root != null && festive != null && Lang.HOME.contentEquals(String.valueOf(root.getPackageName()))) {
             festive.show();
+            badge();
             front = Lang.HOME;
             ui.removeCallbacks(wallpaper);
             ui.postDelayed(wallpaper, 3000); // 顺便把半小时换贴图的计时接上
@@ -363,6 +379,8 @@ public class KeyGuard extends AccessibilityService {
         release();
         if (picker != null) { picker.destroy(); themes.hide(); lamp.destroy(); }
         if (festive != null) festive.destroy();
+        if (pulse != null) pulse.stop();
+        if (sweet != null) sweet.destroy();
         unbind(stickers);
         try { unregisterReceiver(events); } catch (IllegalArgumentException ignored) { }
         super.onDestroy();

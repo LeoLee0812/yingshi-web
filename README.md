@@ -79,9 +79,13 @@ bash tv-app/build.sh                            # 不用 Gradle，产物 tv-app/
 
 桌面照片放大看：桌面第一排按「上」选中壁纸上的照片（浮起加白框），左右换，确认键放大，再按「上」到「换一批」按钮，再上才是控制中心；从控制中心按「下」也先到按钮。吉伊卡哇贴纸同样能选，按确认是彩蛋。`tv-clean` 每次换壁纸把照片位置写进 `files/spots.json`，`tv-ime` 的 `PhotoPicker.java` 照着位置盖一层画出来；大图由 `sync.py` 放在 `stickers/full/`。
 
-照片屏保（`tv-album/` 的 `AlbumDream`）：拍立得一张张放，五种转场洗牌轮着来（爱心打开、花瓣卷过、落下显影、翻面、光斑）。设成系统屏保：`adb shell settings put secure screensaver_components site.leolee.album/.AlbumDream`。
+照片屏保（`tv-album/` 的 `AlbumDream`）：拍立得一张张放，五种转场洗牌轮着来（爱心打开、花瓣卷过、落下显影、翻面、光斑）。左下角时钟一分钟才重画一次（存成小图），静止时每秒 20 帧，换照片时才跟屏幕刷新走。设成系统屏保：`adb shell settings put secure screensaver_components site.leolee.album/.AlbumDream`。
 
 相册（`tv-album/`）：照片存在投影仪本机，电脑关着、断了网也能看。照片以云端相册为准，由 `tv-clean` 的 `Cloud.java` 拉下来放进 `files/album`，云端加了就下载、删了就跟着删。`bash tv-album/build.sh` 打包，`adb install -r -g tv-album/out/album.apk` 安装（`-g` 给读照片的权限）。确认键放大，放大后 6 秒换一张；看大图时按「下」出现删除，按两次确认才删，云端和桌面上的一起删（要先装 `tv-clean`，再装它）。
+
+纪念日（`tv-shared/` 的 `Love.java`，屏保和键盘 App 共用，日期只改这里）：第一天算第 1 天，每满 100 天一个节点，每年这天是周年。屏保时钟右边、桌面圣诞倒数牌右边都显示「在一起第 N 天 · 离下个节点还有几天」；节点当天第一次回桌面撒一阵彩纸。
+
+比心和新照片提醒（键盘 App 的 `Pulse.java` + `Sweet.java`）：亮屏时每 15 秒问一次云端相册的 `GET /api/pulse?since=`，只返回几十个字节。有人在相册网站点 ❤、或在群里发爱心 / 사랑해 之类的话，投影仪满屏飘爱心，中间写名字，看片时先攒着，回桌面再放；有人发照片，右下角像灵动岛一样弹出黑色胶囊，里面是缩略图和名字，看片时也弹，只是小一号。地址和钥匙跟 `tv-clean` 用同一份 `cloud.json`，`sync.py` 会两个 App 各给一份。
 
 云端相册（可选，另一个仓库）：照片存在私有对象存储里，Telegram 群里发的由机器人推上去，也能在网站上传。接口只用到三个：`GET /api/photos` 返回 `[{name, v, size}]`，`GET /p/web/<name>` 返回 JPG，`DELETE /api/photos/<name>` 删一张，都带 `Authorization: Bearer 钥匙`。在 `.cache/stickers/cloud.json` 写 `{"url": "网站地址", "token": "钥匙"}`（权限设 600），`sync.py` 会交给投影仪一次，之后投影仪联网就自己拉（停在桌面时每 5 分钟），不用电脑。后来传的照片由投影仪自己做相框（`Frame.java`）混进桌面贴图；电脑只往 `~/Pictures/我们的相册/` 下载原图备份，云端删掉的挪进里面的「已删除」。精裁过的照片想跟着相册一起删，在 `.cache/stickers/crops.json` 里记 `{"裁好的文件名": "相册里的名字"}`。
 
