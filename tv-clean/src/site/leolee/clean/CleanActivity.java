@@ -37,8 +37,9 @@ public class CleanActivity extends Activity {
     private static final Set<String> EXTRA = new HashSet<>();
     static {
         String[] x = {"com.gitvdemo.video", "com.ktcp.video", "com.tencent.qqmusictv", "com.shafa.market",
-                "com.xiaomi.smarthome.tv", "com.fengos.fmexplorer", "com.formovie.tvinput", "com.android.tv.settings",
-                "com.android.packageinstaller", "cn.formovie.fengos.videoplayer", "com.formovie.gsettings"};
+                "com.xiaomi.smarthome.tv", "com.fengos.fmexplorer", "com.android.tv.settings",
+                "com.android.packageinstaller", "cn.formovie.fengos.videoplayer"};
+        // com.formovie.gsettings、com.formovie.tvinput 不再清：它们被强停后重新拉起会触发一次自动对焦（12-17 用户反馈每次清理完都要重新对焦）
         for (String p : x) EXTRA.add(p);
     }
 
