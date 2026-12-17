@@ -41,8 +41,9 @@ class Stickers {
     private static final RectF BUTTON = new RectF(1646, 138, 1810, 192);
     /** 「主题」按钮，控制中心左边 */
     private static final RectF THEME = new RectF(1440, 64, 1582, 118);
-    /** 每套主题用哪些贴纸：0 像素小家伙 1 吉伊卡哇 2 噜噜噜妹 3 圣诞。跟影视里的编号一致 */
-    private static final String[][] KINDS = {{"pixel"}, {"chiikawa"}, {"lulu"}, {"xmas", "chiikawa"}};
+    /** 每套主题用哪些贴纸：0 像素小家伙 1 吉伊卡哇 2 噜噜噜妹 3 圣诞 4 风景 · 照片（不贴角色，全是照片）。跟影视里的编号一致；0 和 2 已经不给选了 */
+    private static final String[][] KINDS = {{"pixel"}, {"chiikawa"}, {"lulu"}, {"xmas", "chiikawa"}, {}};
+    private static final int SCENE = 4;
     /** 别挡住：时钟、控制中心和它下面的按钮、图标栏 */
     private static final RectF[] KEEP_OUT = {new RectF(0, 0, 800, 130), new RectF(1410, 0, W, 130), new RectF(1616, 0, W, 212), new RectF(0, 715, W, H)};
     private final Context ctx;
@@ -80,10 +81,11 @@ class Stickers {
         }
         if (!wall) return;
         // 贴纸插在照片中间，从左到右：照 贴 照 照 贴 照，或者 贴 照 照 贴 照 照
-        List<File> ph = pick("photo", 4), ch = pick(KINDS[cover][rnd.nextInt(KINDS[cover].length)], 2), picks = new ArrayList<>();
-        String order = rnd.nextBoolean() ? "PCPPCP" : rnd.nextBoolean() ? "CPPCPP" : "PPCPPC";
+        boolean scene = cover == SCENE;
+        List<File> ph = pick("photo", scene ? 6 : 4), ch = scene ? new ArrayList<>() : pick(KINDS[cover][rnd.nextInt(KINDS[cover].length)], 2), picks = new ArrayList<>();
+        String order = scene ? "PPPPPP" : rnd.nextBoolean() ? "PCPPCP" : rnd.nextBoolean() ? "CPPCPP" : "PPCPPC";
         for (char k : order.toCharArray()) { List<File> from = k == 'P' ? ph : ch; if (!from.isEmpty()) picks.add(from.remove(0)); }
-        if (ch.isEmpty() && picks.size() < 6) for (File f : pick("chiikawa", 2)) picks.add(f); // 这套的贴纸还没同步过来
+        if (!scene && ch.isEmpty() && picks.size() < 6) for (File f : pick("chiikawa", 2)) picks.add(f); // 这套的贴纸还没同步过来
         if (picks.isEmpty()) return;
         String old = sp.getString("id", "");
         // 在「个性化」里另选了别的壁纸：不跟人抢
@@ -143,11 +145,11 @@ class Stickers {
         c.getSharedPreferences("stickers", Context.MODE_PRIVATE).edit().putString("pick", String.valueOf(n)).putBoolean("pending", true).apply();
     }
 
-    /** 现在是哪套主题：手动选过就用选的，否则圣诞季用圣诞、平时三套每天轮，算法和网页、按键守护的 Theme.java 一致 */
+    /** 现在是哪套主题：手动选过就用选的（只认吉伊卡哇、圣诞季的圣诞、风景 · 照片），否则圣诞季用圣诞、平时风景 · 照片。跟按键守护的 Theme.java 一致 */
     private int cover() {
         String p = sp.getString("pick", "");
-        if (p.matches("[012]") || p.equals("3") && christmas()) return Integer.parseInt(p);
-        return christmas() ? 3 : (int) (day() % 3);
+        if (p.matches("[14]") || p.equals("3") && christmas()) return Integer.parseInt(p);
+        return christmas() ? 3 : SCENE;
     }
 
     private void tile(int which) throws Exception {
@@ -210,11 +212,11 @@ class Stickers {
         return c.get(java.util.Calendar.MONTH) == java.util.Calendar.DECEMBER && c.get(java.util.Calendar.DAY_OF_MONTH) <= 26;
     }
 
-    /** 主题的底图；图库里没有就用当天的必应，再拿不到就抛异常，下次回桌面再试 */
+    /** 主题的底图；风景 · 照片和图库里没底图的，用必应最近 8 天的壁纸随机一张（半小时一轮就换一张），拿不到就抛异常，下次回桌面再试 */
     private Bitmap daily(int theme) throws Exception {
-        Bitmap own = BitmapFactory.decodeFile(new File(dir, "theme/bg" + theme + ".jpg").getPath());
+        Bitmap own = theme == SCENE ? null : BitmapFactory.decodeFile(new File(dir, "theme/bg" + theme + ".jpg").getPath());
         if (own != null) return own;
-        JSONObject o = new JSONObject(get("https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN", null, null));
+        JSONObject o = new JSONObject(get("https://cn.bing.com/HPImageArchive.aspx?format=js&idx=" + rnd.nextInt(8) + "&n=1&mkt=zh-CN", null, null));
         String u = "https://cn.bing.com" + o.getJSONArray("images").getJSONObject(0).getString("urlbase") + "_1920x1080.jpg";
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
         c.setConnectTimeout(10000); c.setReadTimeout(30000);

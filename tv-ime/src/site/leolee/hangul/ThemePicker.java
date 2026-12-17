@@ -43,11 +43,11 @@ class ThemePicker {
 
     void show() {
         if (view != null) return;
-        ids = Theme.christmas() ? new int[] {Theme.XMAS, 0, 1, 2, Theme.AUTO} : new int[] {0, 1, 2, Theme.AUTO};
+        ids = Theme.christmas() ? new int[] {Theme.XMAS, Theme.CHII, Theme.SCENE} : new int[] {Theme.SCENE, Theme.CHII};
         pics = new Bitmap[ids.length];
         names = null;
         at = 0;
-        for (int i = 0; i < ids.length; i++) if (ids[i] == Theme.picked(ctx)) at = i;
+        for (int i = 0; i < ids.length; i++) if (ids[i] == Theme.now(ctx)) at = i;
         Row v = new Row();
         if (!Overlay.add(ctx, v)) return;
         view = v;
@@ -108,7 +108,7 @@ class ThemePicker {
             c.drawColor(0xD9140C12);
             float k = getWidth() / 1920f;
             c.scale(k, k);
-            int n = ids.length, inUse = Theme.picked(ctx);
+            int n = ids.length, inUse = Theme.now(ctx);
             float gap = 34, w = Math.min(330, (1920 - 150 - gap * (n - 1)) / n), h = w * 9 / 16, left = 960 - (n * w + (n - 1) * gap) / 2;
             p.setTypeface(Typeface.DEFAULT_BOLD);
             p.setTextAlign(Paint.Align.CENTER);

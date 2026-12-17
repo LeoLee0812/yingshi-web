@@ -236,12 +236,12 @@ class Slides extends View {
             else if (way == FLIP) flip(c, a, t, w, h);
             else bloom(c, a, t, w, h);
         }
-        bits(c, t, dt, w, h);
+        // 一直飘的花瓣光点 12-17 去掉了：用户嫌卡，换照片时花瓣卷过那种转场还在
         clock(c, h);
         float in = Math.min(1, (t - born) / 1500f);
         if (in < 1) c.drawColor((int) (255 * (1 - in)) << 24); // 刚进屏保从黑里慢慢亮起来
         if (!on) return;
-        if (way >= 0) postInvalidateOnAnimation(); else postInvalidateDelayed(50); // 静止时 20 帧够了，换照片时跟屏幕刷新走
+        if (way >= 0) postInvalidateOnAnimation(); else postInvalidateDelayed(80); // 静止时只剩拍立得轻轻晃，12 帧够了；换照片时跟屏幕刷新走
     }
 
     private void back(Canvas c, Shot s, int alpha, int w, int h) {
@@ -449,16 +449,6 @@ class Slides extends View {
         q.setTextSize(h * 0.062f);
         String t = hm.format(d);
         c.drawText(t, x, base - h * 0.035f, q);
-        // 时钟右边：在一起第几天，下面一行小字倒数下一个节点
-        if (site.leolee.shared.Love.day() > 0) {
-            float lx = x + q.measureText(t) + h * 0.035f;
-            q.setColor(0xFFFFB3C6);
-            q.setTextSize(h * 0.028f);
-            c.drawText("♥ " + site.leolee.shared.Love.days(ko), lx, base - h * 0.067f, q);
-            q.setColor(0xCCFFF6EC);
-            q.setTextSize(h * 0.022f);
-            c.drawText(site.leolee.shared.Love.countdown(ko), lx + h * 0.003f, base - h * 0.035f, q);
-        }
         return b;
     }
 }

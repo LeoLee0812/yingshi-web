@@ -138,7 +138,7 @@ public class KeyGuard extends AccessibilityService {
     private boolean busy() { return !dreaming && !front.equals(Lang.HOME); }
 
     /** 纪念日牌：跟圣诞装饰一起挂在桌面上，排在倒数牌右边 */
-    private void badge() { if (sweet != null && festive != null) sweet.showBadge(festive.badgeX()); }
+    private void badge() { } // 12-17 用户不要桌面的纪念日牌了，挂牌的调用先留着，改回来只改这一行
 
     /** 无操作到点了：启动系统设置里选的屏保。接着 HDMI（玩游戏机）或正在出声时不打扰 */
     private void dream() {
@@ -223,7 +223,18 @@ public class KeyGuard extends AccessibilityService {
         android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null || !Lang.HOME.contentEquals(String.valueOf(root.getPackageName()))) return null;
         android.view.accessibility.AccessibilityNodeInfo n = focused(root, new int[]{300});
-        return n != null && topRow(bounds(n)) ? n : null;
+        // 只看高度不够：桌面滚到最底下时，最后一排也停在这个高度。上面还露着别的图标行，就不是第一排
+        return n != null && topRow(bounds(n)) && !tileAbove(root, bounds(n).top, new int[]{300}) ? n : null;
+    }
+
+    /** 焦点那一排上面还有没有图标大小的格子（第一排上面只有壁纸和右上角的小按钮） */
+    private boolean tileAbove(android.view.accessibility.AccessibilityNodeInfo n, int top, int[] left) {
+        if (n == null || left[0]-- <= 0) return false;
+        int w = getResources().getDisplayMetrics().widthPixels;
+        android.graphics.Rect r = bounds(n);
+        if (n.isFocusable() && r.width() > w * 0.08 && r.width() < w * 0.3 && r.height() > w * 0.05 && r.bottom <= top + 4 && r.bottom > 0) return true;
+        for (int i = 0; i < n.getChildCount(); i++) if (tileAbove(n.getChild(i), top, left)) return true;
+        return false;
     }
 
     /** 焦点在右上角控制中心那个胶囊上（没展开）就返回它 */

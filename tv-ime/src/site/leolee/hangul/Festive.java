@@ -44,6 +44,7 @@ class Festive {
     void show() {
         if (snow != null || !enabled(ctx)) return;
         int theme = Theme.now(ctx);
+        if (theme == Theme.SCENE) return; // 风景 · 照片：干干净净，什么都不飘
         View v = theme == Theme.XMAS ? new Snow(ctx) : new Drift(ctx, theme);
         if (!Overlay.add(ctx, v)) return;
         snow = v;
