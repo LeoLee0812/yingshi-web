@@ -144,7 +144,12 @@ public class Keys extends AccessibilityService implements Sheet.Host {
     }
 
     /** 我们的桌面已经在前面了，空壳没用了，结束掉省内存也不再空转 */
-    private final Runnable husk = () -> { if (HomeActivity.visible) Adb.run(this, "am force-stop com.android.tv.settings"); };
+    private final Runnable husk = new Runnable() {
+        @Override public void run() {
+            if (HomeActivity.visible) Adb.run(Keys.this, "am force-stop com.android.tv.settings");
+            else UI.main.postDelayed(this, 20000); // 正开着语言页或别的 App，等回到桌面再说
+        }
+    };
 
     private void goHome() {
         HomeActivity.since = android.os.SystemClock.uptimeMillis();
