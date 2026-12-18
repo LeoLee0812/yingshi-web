@@ -16,6 +16,7 @@ public class HomeActivity extends Activity {
     /** 从哪一刻开始算「回桌面用了多久」：按键守护收到主页键时记下 */
     static long since;
     private Desk mine;
+    private boolean korean;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -26,6 +27,7 @@ public class HomeActivity extends Activity {
     }
 
     private void fill() {
+        korean = Lang.korean();
         mine = desk = new Desk(this);
         setContentView(mine);
     }
@@ -52,10 +54,12 @@ public class HomeActivity extends Activity {
     @Override protected void onDestroy() { super.onDestroy(); if (desk == mine) desk = null; }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); mine.home(); }
 
-    /** 换了系统语言：整个重摆一遍 */
+    /** 换了系统语言才整个重摆。遥控器是蓝牙的，睡着再连上也会报一次「键盘变了」，那个不用管 */
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        boolean ko = Lang.korean();
+        if (ko == korean) return;
         if (visible) mine.sleep();
         fill();
         if (visible) mine.wake();
