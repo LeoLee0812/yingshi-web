@@ -57,14 +57,14 @@ class AlbumView extends View {
 
     AlbumView(Context c) { super(c); setFocusable(true); setLayerType(LAYER_TYPE_HARDWARE, null); }
 
-    // ---------- 主题：背景用桌面现在那套的底图（tv-clean 换壁纸时存的小图），虚化压暗；颜色跟主题走 ----------
+    // ---------- 主题：背景用桌面现在那套的底图（tv-home 换壁纸时存的小图），虚化压暗；颜色跟主题走 ----------
     private static final File BACK = new File(HOME, "theme-bg.jpg");
     private Bitmap back;
     private long backAt;
     private int accent = 0xFFFF8FAB; // 选中框、页码点、日期的颜色
     private String deco = "";
 
-    /** 跟按键守护（tv-ime）要现在是哪套主题：1 吉伊卡哇 3 圣诞 4 风景 · 照片，没装就用默认 */
+    /** 跟桌面（tv-home）要现在是哪套主题：1 吉伊卡哇 3 圣诞 4 风景 · 照片，没装就用默认 */
     private void theme() {
         int n = -1;
         try {
@@ -140,7 +140,7 @@ class AlbumView extends View {
         return true;
     }
 
-    /** 交给「一键清理」去删本机和云端的，这边先不显示。删完停在下一张，按钮还选着，接着删也要再按两次 */
+    /** 交给桌面去删本机和云端的，这边先不显示。删完停在下一张，按钮还选着，接着删也要再按两次 */
     private void remove() {
         File f = list.get(at);
         if (!((AlbumActivity) getContext()).delete(stem(f))) { del = 1; return; }

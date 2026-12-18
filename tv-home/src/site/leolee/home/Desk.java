@@ -45,6 +45,15 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
     private final BroadcastReceiver packs = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { apps(); }
     };
+    /** 刚连上网、系统对好了时间（刚开机时钟是错的）：马上补一遍杂活，别等下一个 5 分钟 */
+    private final BroadcastReceiver world = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (isInitialStickyBroadcast()) return;
+            clock.live(true);
+            UI.main.removeCallbacks(chores);
+            UI.main.postDelayed(chores, 3000);
+        }
+    };
 
     Desk(Context c) {
         super(c);
@@ -116,6 +125,9 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
         f.addAction(Intent.ACTION_PACKAGE_CHANGED);
         f.addDataScheme("package");
         getContext().registerReceiver(packs, f);
+        f = new IntentFilter("android.net.conn.CONNECTIVITY_CHANGE");
+        f.addAction(Intent.ACTION_TIME_CHANGED);
+        getContext().registerReceiver(world, f);
         boolean due = due();
         if (due || back.empty()) paper(due);
         if (due || wall.empty()) photos(due);
@@ -135,6 +147,7 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
         bar.live(false);
         snow.run(false);
         getContext().unregisterReceiver(packs);
+        getContext().unregisterReceiver(world);
         UI.main.removeCallbacks(chores);
         UI.main.removeCallbacks(idle);
         UI.main.postDelayed(free, KEEP);

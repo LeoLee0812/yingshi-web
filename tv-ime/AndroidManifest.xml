@@ -2,8 +2,8 @@
 <!-- 投影仪用的韩语键盘 + 语音输入 + 语言切换；桌面图标打开的是韩语 / 中文选择。按键守护在 tv-home -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="site.leolee.hangul"
-    android:versionCode="24"
-    android:versionName="2.0">
+    android:versionCode="25"
+    android:versionName="2.1">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
     <!-- 切换输入法和系统语言要用，装好后用 adb 授权一次 -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />

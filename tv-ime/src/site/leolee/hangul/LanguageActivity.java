@@ -13,7 +13,7 @@ import android.widget.Toast;
 
 /** 选韩语还是中文：每次开机先出来一次，桌面图标也能随时打开。返回键 = 不换 */
 public class LanguageActivity extends Activity {
-    private static final int BLUE = Color.parseColor("#1A73E8"), INK = Color.parseColor("#0F1D33"), CARD = Color.parseColor("#F2F5FA");
+    private static final int INK = 0xFF1C1A20, CARD = 0x1FFFFFFF;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -24,7 +24,8 @@ public class LanguageActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setGravity(Gravity.CENTER);
-        page.setBackgroundColor(Color.WHITE);
+        // 跟桌面一套的深色，开机时不刺眼
+        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {0xFF232A3D, 0xFF12141C, 0xFF1D1726}));
         row.setClipChildren(false); // 选中的卡片会放大一点，别被裁掉边
         page.setClipChildren(false);
         page.addView(row);
@@ -42,9 +43,9 @@ public class LanguageActivity extends Activity {
         t.setFocusable(true);
         t.setFocusableInTouchMode(true);
         int[][] st = {{android.R.attr.state_focused}, {}};
-        t.setTextColor(new ColorStateList(st, new int[]{Color.WHITE, INK}));
+        t.setTextColor(new ColorStateList(st, new int[]{INK, Color.WHITE}));
         StateListDrawable bg = new StateListDrawable();
-        bg.addState(st[0], round(BLUE, w));
+        bg.addState(st[0], round(Color.WHITE, w));
         bg.addState(st[1], round(CARD, w));
         t.setBackground(bg);
         t.setOnFocusChangeListener((v, on) -> v.animate().scaleX(on ? 1.06f : 1).scaleY(on ? 1.06f : 1).setDuration(120));

@@ -1,6 +1,6 @@
 #!/bin/bash
 # 把 out/ 里带韩语的 APK 推到投影仪并立刻生效。用法：bash install.sh [投影仪IP:端口]
-# 以后每次开机由「一键清理」App 的 BootReceiver 跑 /data/local/ko/apply.sh
+# 以后每次开机由桌面（tv-home）的按键守护跑 /data/local/ko/apply.sh
 # 撤销：adb shell "su 0 rm -rf /data/local/ko"，然后重启投影仪
 set -euo pipefail
 cd "$(dirname "$0")"

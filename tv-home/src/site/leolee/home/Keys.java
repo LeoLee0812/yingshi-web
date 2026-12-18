@@ -50,6 +50,10 @@ public class Keys extends AccessibilityService implements Sheet.Host {
                 case Intent.ACTION_DREAMING_STOPPED: dreaming = false; break;
                 case "site.leolee.STICKERS": if (HomeActivity.desk != null) HomeActivity.desk.library(); break; // 电脑同步完图库
                 case "site.leolee.THEME": if (HomeActivity.desk != null) HomeActivity.desk.theme(i.getIntExtra("n", Theme.SCENE)); else Theme.pick(c, i.getIntExtra("n", Theme.SCENE)); break; // 影视里选了主题
+                case "site.leolee.SWEET": // 调试用：am broadcast -a site.leolee.SWEET --es from 名字 --ei n 3，加 --ez photo true 是新照片弹窗
+                    if (i.getBooleanExtra("photo", false)) sweet.photo(i.getStringExtra("from"), i.getIntExtra("n", 1), null, busy());
+                    else sweet.hearts(i.getStringExtra("from"), i.getIntExtra("n", 1), busy());
+                    break;
                 case Intent.ACTION_LOCALE_CHANGED: korean("su 0 sh -c 'kill $(pidof cn.formovie.fengos.settings)'"); break; // 侧边设置栏常驻后台，不会自己换文字，结束它让系统重新拉起
                 case Intent.ACTION_CLOSE_SYSTEM_DIALOGS: if ("screensaver".equals(i.getStringExtra("reason"))) dream(); break; // 没人动到点了，固件只喊自带的屏保
                 default: booted(); // 待机式关机再开机
@@ -76,7 +80,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         });
         pulse.start();
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
-        for (String a : new String[] {Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CLOSE_SYSTEM_DIALOGS, "site.leolee.STICKERS", "site.leolee.THEME", "fengos.intent.action.ACTION_FAST_BOOT"}) f.addAction(a);
+        for (String a : new String[] {Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CLOSE_SYSTEM_DIALOGS, "site.leolee.STICKERS", "site.leolee.THEME", "site.leolee.SWEET", "fengos.intent.action.ACTION_FAST_BOOT"}) f.addAction(a);
         registerReceiver(events, f);
         Log.i(UI.TAG, "按键守护挂上了");
         korean("su 0 sh /data/local/ko/apply.sh 2>&1");
@@ -85,6 +89,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         Store.sp(this).edit().putInt("boot", boot).apply();
         if (seen != -1 && seen != boot) {
             goHome();
+            UI.main.postDelayed(husk, 30000); // 系统开机时一定会先摆出空壳桌面
             // 系统自带的开机对焦关掉了（它每次「回主页」都会误对焦一次），开机后由这里自己对一次
             UI.main.postDelayed(lamp::focus, 15000);
             UI.main.postDelayed(this::vpn, 20000);

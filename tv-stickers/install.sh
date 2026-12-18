@@ -1,5 +1,5 @@
 #!/bin/bash
-# 盯着贴图文件夹，一有变化就同步到投影仪（投影仪没开时每 10 分钟再试）。先在 .cache/stickers/config.json 写好投影仪的 ip 和 Aerial 手机设置页地址里的 token
+# 盯着贴图文件夹，一有变化就同步到投影仪（投影仪没开时每 10 分钟再试）。先在 .cache/stickers/config.json 写好投影仪的 ip
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")/.." && pwd)"; L=site.leolee.stickers; P=~/Library/LaunchAgents/$L.plist
 cat > "$P" <<X

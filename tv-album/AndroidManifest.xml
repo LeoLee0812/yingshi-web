@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 投影仪桌面上的「我们的相册」：照片存在投影仪本机，电脑关着也能看。
-     单独一个包，因为 Aerial 桌面一个包只显示一个图标 -->
+     单独一个包，桌面上才有自己的格子 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="site.leolee.album"
     android:versionCode="8"

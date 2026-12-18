@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""把 ~/Pictures/投影仪贴图/ 里的图做成贴纸，同步到投影仪上的图库。
+"""把 ~/Pictures/投影仪贴图/ 里的图同步到投影仪桌面（tv-home）的图库。
 
-子文件夹「照片」做成拍立得；「吉伊卡哇」「噜噜噜妹」「像素小家伙」「圣诞」是各套主题的贴纸，自动抠图加白边（已经抠好的透明图直接用，文件名带「卡片」的整张做成拍立得）；「先不放」不同步。
-选哪几张、贴在哪由投影仪自己决定，半小时换一轮（tv-clean 的 Stickers.java），不用电脑开着。
+子文件夹「照片」是精裁过的照片，缩一下直接推，相纸由投影仪自己做；「吉伊卡哇」「圣诞」是两套主题的贴纸，自动抠图加白边（已经抠好的透明图直接用，文件名带「卡片」的整张做成拍立得）；「先不放」不同步。
+选哪几张、摆在哪由投影仪自己决定，半小时换一轮（tv-home 的 Prints.java），不用电脑开着。
 launchd 盯着文件夹，图变了就自动同步。手动：sync.py now（同步并立刻换一批）
 """
 import fcntl, hashlib, json, pathlib, shutil, subprocess, sys, time, unicodedata
@@ -12,10 +12,10 @@ import cloud
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = pathlib.Path.home() / 'Pictures/投影仪贴图'
 TMP = ROOT / '.cache/stickers'
-CONF = json.loads((TMP / 'config.json').read_text())  # {"ip": 投影仪地址, "token": Aerial 手机设置页地址里的那段}
+CONF = json.loads((TMP / 'config.json').read_text())  # {"ip": 投影仪地址}，影视站记着更新的地址就用它那个
 STATE = TMP / 'synced'
-DEST = '/sdcard/Android/data/site.leolee.clean/files/stickers'
-KINDS = {'chiikawa': '吉伊卡哇', 'lulu': '噜噜噜妹', 'pixel': '像素小家伙', 'xmas': '圣诞'}  # 主题贴纸，名字跟 Stickers.java 的 KINDS 对应
+DEST = '/sdcard/Android/data/site.leolee.home/files/stickers'
+KINDS = {'chiikawa': '吉伊卡哇', 'xmas': '圣诞'}  # 主题贴纸，名字跟 tv-home 的 Prints.java 对应
 ADB = shutil.which('adb') or str(pathlib.Path.home() / 'Library/Android/sdk/platform-tools/adb')
 
 
@@ -139,16 +139,17 @@ if __name__ == '__main__':
     except Exception as e: print(time.strftime('%F %T'), '云端的照片这次没备份成，下次再试：', e)
     online = connect()
     if online: cloud.introduce(adb)
-    sets = {'photo': ([f for f in files('照片') if alive(f)], lambda f: polaroid(f, style(f))), **{k: (files(d), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f)) for k, d in KINDS.items()}}
+    sets = {'photo': ([f for f in files('照片') if alive(f)], None), **{k: (files(d), lambda f: polaroid(f, (0, 1, 2, 4)[style(f) % 4]) if '卡片' in f.stem else cutout(f)) for k, d in KINDS.items()}}
     sig = hashlib.md5(''.join(f'{f}{f.stat().st_size}{int(f.stat().st_mtime)}' for fs in [v[0] for v in sets.values()] + [sorted(TMP.glob('tile/*')), sorted(TMP.glob('theme/*')), [TMP / 'config.json', pathlib.Path(__file__)]] for f in fs).encode()).hexdigest()
     force = 'now' in sys.argv[1:]
     if not force and STATE.exists() and STATE.read_text() == sig: sys.exit()
     if not online: sys.exit('投影仪没开，下次再同步' if force else 0)
     out = TMP / 'stickers'; shutil.rmtree(out, ignore_errors=True)
     for name, (fs, make) in sets.items():
+        if not make: continue
         (out / name).mkdir(parents=True)
         for i, f in enumerate(fs): shadow(make(f)).save(out / name / f'{label(i, f)}.png')
-    (out / 'full').mkdir()  # 桌面上选中照片放大时看的大图，编号跟贴纸一致
+    (out / 'full').mkdir()  # 精裁过的照片，桌面拿它做相纸，放大也看它；跟相册同名
     for i, f in enumerate(sets['photo'][0]):
         im = ImageOps.exif_transpose(Image.open(f)).convert('RGB'); im.thumbnail((1600, 1600), Image.LANCZOS); im.save(out / 'full' / f'{label(i, f)}.jpg', quality=88)
     for k in KINDS:
@@ -157,8 +158,7 @@ if __name__ == '__main__':
             im = None if '卡片' in f.stem else cutout(f, 2)
             if im: im.save(out / f'full-{k}' / f'{label(i, f)}.png')
     if (TMP / 'tile').is_dir(): shutil.copytree(TMP / 'tile', out / 'tile')  # 影视的三张桌面封面：0 1 2.png
-    if (TMP / 'theme').is_dir(): shutil.copytree(TMP / 'theme', out / 'theme')  # 主题：bg0~3.jpg 底图，p0~4.jpg 选择页的预览，names.json 名字
-    (out / 'config.json').write_text(json.dumps({'token': CONF['token'], 'first': CONF.get('first', {})}))
+    if (TMP / 'theme').is_dir(): shutil.copytree(TMP / 'theme', out / 'theme')  # 主题：bg1.jpg bg3.jpg 底图（想多几张轮着用就加 bg3-随便.jpg），p1 p3 p4.jpg 选择页的预览
     adb('shell', f'rm -rf {DEST}; mkdir -p {DEST}')
     adb('push', f'{out}/.', DEST, check=True)
     adb('shell', 'am broadcast -a site.leolee.STICKERS')
