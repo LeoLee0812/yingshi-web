@@ -39,6 +39,9 @@ public class KeyGuard extends AccessibilityService {
     private ThemePicker themes;
     private LampBar lamp;
     private final Runnable panel = this::panel;
+    private boolean opened; // 按确认展开过控制中心，还没确定它收起
+    private long panelUntil; // 没看到面板时，最晚找到什么时候
+    private int panelMiss; // 亮度条挂着时，连着几次没看到面板
     private int pickKey; // 这次按下被选照片接管了，松开也要一起拦
     private Toast toast;
     private long lastApps;
@@ -89,6 +92,7 @@ public class KeyGuard extends AccessibilityService {
         themes = new ThemePicker(this, n -> { picker.hide(); retheme(n); ui.postDelayed(this::firstIcon, 250); });
         lamp = new LampBar(this);
         lamp.restore();
+        lamp.resume(); // 睡眠定时没走完的接着倒数
         sweet = new Sweet(this);
         pulse = new Pulse(this, new Pulse.Sink() {
             // 停在桌面或屏保上就马上放；在看片时比心先攒着，照片弹窗照样弹，只是小一号
@@ -113,6 +117,8 @@ public class KeyGuard extends AccessibilityService {
         int seen = sp.getInt("boot", -1);
         sp.edit().putInt("boot", boot).apply();
         if (seen != -1 && seen != boot) {
+            // 系统自带的开机对焦关掉了（fm_system_ai_auto_focus=0：它每次「回主页」都会误对焦一次），开机后由这里自己对一次
+            ui.postDelayed(this::focus, 15000);
             askLanguage = true;
             ui.postDelayed(ask, 12000); // 桌面一直没出来也别干等
         }
@@ -122,9 +128,14 @@ public class KeyGuard extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         String pkg = String.valueOf(e.getPackageName());
+        // 对焦、梯形校正的画面出来了：灯先开到最亮，镜头才看得清，对完 12 秒后调回去
+        if (FOCUS.equals(pkg) && lamp != null) lamp.boost(12000);
         // 清理提示、自己的提示这类小窗盖在桌面上时，装饰不用撤
         if (festive != null) { if (Lang.HOME.equals(pkg)) { if (!dreaming) { festive.show(); badge(); } } else if (!SMALL.contains(pkg)) { festive.hide(); sweet.hideBadge(); } }
-        if (picker != null && !Lang.HOME.equals(pkg) && !SMALL.contains(pkg)) { picker.hide(); themes.hide(); lamp.hide(); }
+        if (picker != null && !Lang.HOME.equals(pkg) && !SMALL.contains(pkg)) {
+            picker.hide(); themes.hide(); lamp.hide();
+            if (opened) watchPanel(); // 后台 App 的提示也会走到这里，控制中心要是还开着就把亮度条接回来
+        }
         String was = front;
         if (!SMALL.contains(pkg)) front = pkg; // 自己的盖层、提示也会报窗口变化，不能当成换了 App
         // 回到桌面：让「一键清理」看看今天的贴图壁纸换了没（换过就什么也不做）
@@ -133,6 +144,13 @@ public class KeyGuard extends AccessibilityService {
             ui.removeCallbacks(ask);
             ui.postDelayed(ask, 300);
         }
+    }
+
+    private static final String FOCUS = "com.fengmi.projector.imaging";
+
+    /** 开机后自己对一次焦：先开亮，再借 tv-clean 发系统的自动对焦广播 */
+    private void focus() {
+        if (lamp != null) lamp.focusNow();
     }
 
     /** 在看片或别的 App 里（不是桌面也不是屏保） */
@@ -181,8 +199,26 @@ public class KeyGuard extends AccessibilityService {
     /** 控制中心现在是不是展开着：焦点落在那块面板里就是。展开就接上亮度条，收起就撤掉 */
     private void panel() {
         if (lamp.focused()) return;
-        android.graphics.Rect r = panelFocus();
-        if (r != null) lamp.show(); else lamp.hide();
+        if (picker.on() || themes.on()) { opened = false; lamp.hide(); return; }
+        if (panelFocus() != null) {
+            panelMiss = 0;
+            lamp.show();
+            if (lamp.on()) return;
+        } else if (lamp.on()) {
+            // 焦点在两个按钮之间切换时会有一瞬间读不到，隔一会儿再看一次，还没有才算收起
+            if (++panelMiss >= 2) { lamp.hide(); opened = false; return; }
+        }
+        // 机器忙的时候面板展开得慢，只看一次会错过，所以接着找几秒
+        if (lamp.on() || opened && android.os.SystemClock.uptimeMillis() < panelUntil) ui.postDelayed(panel, 250);
+        else opened = false;
+    }
+
+    /** 过一会儿开始找控制中心的面板，最多找 4 秒 */
+    private void watchPanel() {
+        panelMiss = 0;
+        panelUntil = android.os.SystemClock.uptimeMillis() + 4000;
+        ui.removeCallbacks(panel);
+        ui.postDelayed(panel, 450);
     }
 
     private android.graphics.Rect panelFocus() {
@@ -330,7 +366,7 @@ public class KeyGuard extends AccessibilityService {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
         if (e.getKeyCode() == KeyEvent.KEYCODE_HOME) {
             if (first) {
-                if (picker != null) { picker.hide(); themes.hide(); lamp.hide(); if (lamp.dark()) lamp.wake(); }
+                if (picker != null) { picker.hide(); themes.hide(); lamp.hide(); opened = false; if (lamp.dark()) lamp.wake(); }
                 if (dreaming) performGlobalAction(GLOBAL_ACTION_BACK); // 先退出屏保
                 Lang.goHome(this);
             }
@@ -354,6 +390,8 @@ public class KeyGuard extends AccessibilityService {
             if (first) {
                 pickKey = 0;
                 boolean mine = false;
+                if (k == KeyEvent.KEYCODE_BACK) opened = false;
+                else if (opened && !lamp.on() && !picker.on() && !themes.on() && panelFocus() != null) lamp.show(); // 按得快，还没轮到下一次检查
                 if (lamp.dark() && !lamp.focused()) { lamp.wake(); mine = true; } // 熄着灯，先亮起来
                 else if (themes.on()) mine = themes.key(k);
                 else if (lamp.focused()) mine = lamp.key(k);
@@ -372,10 +410,13 @@ public class KeyGuard extends AccessibilityService {
                 }
                 // 控制中心按确认会展开、按别的可能收起：等它动完看一眼
                 boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER;
-                if (!mine && (lamp.on() || ok && front.equals(Lang.HOME) && !dreaming && statusFocus() != null)) { ui.removeCallbacks(panel); ui.postDelayed(panel, 450); }
+                boolean open = !mine && ok && !lamp.on() && front.equals(Lang.HOME) && !dreaming && statusFocus() != null;
+                if (open) opened = true;
+                if (!mine && (lamp.on() || open)) watchPanel();
                 if (mine) { pickKey = k; return true; }
             } else if (k == pickKey) {
                 if (!down) pickKey = 0;
+                else if (lamp.focused()) lamp.key(k, true); // 按住左右：睡眠滚轮连着滚
                 return true;
             }
         }
