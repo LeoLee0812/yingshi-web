@@ -27,7 +27,9 @@ import java.util.concurrent.TimeUnit;
  */
 public class Keys extends AccessibilityService implements Sheet.Host {
     static Keys live;
-    private static final String IME = "site.leolee.hangul", IMAGING = "com.fengmi.projector.imaging", FALLBACK = "com.android.tv.settings.system.FallbackHome";
+    private static final String IME = "site.leolee.hangul", IMAGING = "com.fengmi.projector.imaging";
+    /** 系统自己的空壳桌面：固件找不到它认的桌面就把这个摆出来，每半秒空转一次 */
+    static final String HUSK = "com.android.tv.settings.system.FallbackHome";
     private final Remote remote = new Remote(new Remote.Target() {
         @Override public void move(int k, long held) { if (over != null) over.move(k, held); }
         @Override public void click() { if (over != null) over.click(); }
@@ -89,7 +91,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         Store.sp(this).edit().putInt("boot", boot).apply();
         if (seen != -1 && seen != boot) {
             goHome();
-            UI.main.postDelayed(husk, 30000); // 系统开机时一定会先摆出空壳桌面
+            sweep(30000); // 系统开机时一定会先摆出空壳桌面
             // 系统自带的开机对焦关掉了（它每次「回主页」都会误对焦一次），开机后由这里自己对一次
             UI.main.postDelayed(lamp::focus, 15000);
             UI.main.postDelayed(this::vpn, 20000);
@@ -135,13 +137,14 @@ public class Keys extends AccessibilityService implements Sheet.Host {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         String pkg = String.valueOf(e.getPackageName()), cls = String.valueOf(e.getClassName());
         if (IMAGING.equals(pkg) && lamp != null) lamp.boost(12000); // 对焦、梯形校正的画面出来了：灯先开到最亮，镜头才看得清
-        if (FALLBACK.equals(cls)) { // 系统自己的空壳桌面：固件找不到它认的桌面就把这个摆出来，每半秒空转一次
+        if (HUSK.equals(cls)) {
             goHome();
-            UI.main.removeCallbacks(husk);
-            UI.main.postDelayed(husk, 6000);
+            sweep(6000);
         }
         if (!pkg.equals(getPackageName()) && !pkg.equals("com.android.systemui")) front = pkg;
     }
+
+    void sweep(long ms) { UI.main.removeCallbacks(husk); UI.main.postDelayed(husk, ms); }
 
     /** 我们的桌面已经在前面了，空壳没用了，结束掉省内存也不再空转 */
     private final Runnable husk = new Runnable() {
@@ -152,7 +155,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
     };
 
     private void goHome() {
-        HomeActivity.since = android.os.SystemClock.uptimeMillis();
+        if (android.os.SystemClock.uptimeMillis() - HomeActivity.since > 1000) HomeActivity.since = android.os.SystemClock.uptimeMillis();
         if (lamp != null && lamp.dark()) lamp.wake();
         if (dreaming) performGlobalAction(GLOBAL_ACTION_BACK); // 先退出屏保
         if (over != null) over.close();
@@ -194,8 +197,10 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
         if (k == KeyEvent.KEYCODE_HOME) {
-            if (first) { homeFired = false; UI.main.postDelayed(longHome, 500); }
-            else if (!down) { UI.main.removeCallbacks(longHome); if (!homeFired) goHome(); }
+            // 一定要马上应声、活放到后面干：系统只等 500 毫秒，忙的时候光启动桌面这一下就不止，
+            // 超时它就当没人管，把主页键又交给固件，空壳桌面就冒出来了
+            if (first) { homeFired = false; HomeActivity.since = android.os.SystemClock.uptimeMillis(); UI.main.postDelayed(longHome, 500); }
+            else if (!down) { UI.main.removeCallbacks(longHome); if (!homeFired) UI.main.post(this::goHome); }
             return true;
         }
         if (k == KeyEvent.KEYCODE_ALL_APPS) {
@@ -203,7 +208,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
                 boolean twice = e.getEventTime() - lastApps < 500;
                 lastApps = twice ? 0 : e.getEventTime();
                 ime(!twice); // 连按两下：切过去又切回来等于没动，顺便清内存
-                if (twice) Clean.run(this);
+                if (twice) UI.main.post(() -> Clean.run(this));
             }
             return true;
         }

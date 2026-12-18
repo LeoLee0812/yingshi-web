@@ -81,7 +81,7 @@ final class Papers {
     /** had 是正挂着的那张：同一张就只补清楚的和半糊的，垫底的小图、玻璃都还在 */
     static Paper load(Context c, String id, Paper had) throws Exception {
         File src = raw(c, id), dir = new File(c.getCacheDir(), "papers");
-        String stem = id + "-" + src.length() + "-v2";
+        String stem = id + "-" + src.length() + "-v3";
         File big = new File(dir, stem + ".jpg");
         File[] small = new File[4]; // 三级虚化，第四张是做玻璃用的（没压暗过的底）
         for (int i = 0; i < 4; i++) small[i] = new File(dir, stem + "." + i + ".png");
@@ -125,7 +125,8 @@ final class Papers {
         Bitmap glass = frost(b);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.DITHER_FLAG);
-        p.setShader(new LinearGradient(0, 0, 0, 300, new int[] {0x80000000, 0x40000000, 0}, new float[] {0, 0.5f, 1}, Shader.TileMode.CLAMP));
+        int top = Math.round(UI.lerp(0x80, 0xB8, Math.max(0, Math.min(1, (sky(glass) - 90) / 90f)))); // 顶上本来就亮的压得重一点，白字才看得清
+        p.setShader(new LinearGradient(0, 0, 0, 300, new int[] {top << 24, top * 5 / 8 << 24, 0}, new float[] {0, 0.5f, 1}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, UI.W, 300, p);
         p.setShader(new LinearGradient(0, 620, 0, UI.H, 0, 0x73000000, Shader.TileMode.CLAMP));
         c.drawRect(0, 620, UI.W, UI.H, p);
@@ -136,6 +137,14 @@ final class Papers {
         s.recycle();
         save(b, big, Bitmap.CompressFormat.JPEG, 92);
         save(glass, small[3], Bitmap.CompressFormat.PNG, 100); // 最后存，它在就说明前面都齐了
+    }
+
+    /** 最上面一条有多亮，0 到 255 */
+    private static int sky(Bitmap s) {
+        long n = 0;
+        int rows = GH / 7;
+        for (int y = 0; y < rows; y++) for (int x = 0; x < GW; x++) { int v = s.getPixel(x, y); n += ((v >> 16 & 255) * 3 + (v >> 8 & 255) * 6 + (v & 255)) / 10; }
+        return (int) (n / (rows * GW));
     }
 
     private static void save(Bitmap b, File to, Bitmap.CompressFormat f, int q) throws Exception {
@@ -244,8 +253,8 @@ final class Papers {
     private static void prune(Context c) {
         File[] fs = new File(c.getCacheDir(), "papers").listFiles();
         if (fs != null) for (File f : fs) {
-            String n = f.getName().replaceFirst("-\\d+(-v2)?(\\.\\d)?\\.(jpg|png)$", "");
-            if (!raw(c, n).exists() || !f.getName().contains("-v2.")) f.delete();
+            String n = f.getName().replaceFirst("-\\d+(-v\\d)?(\\.\\d)?\\.(jpg|png)$", "");
+            if (!raw(c, n).exists() || !f.getName().contains("-v3.")) f.delete();
         }
     }
 }

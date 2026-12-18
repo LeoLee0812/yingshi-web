@@ -49,7 +49,26 @@ public class HomeActivity extends Activity {
 
     static void mark(String what) { android.util.Log.i(UI.TAG, "回桌面：" + what + " " + (android.os.SystemClock.uptimeMillis() - since) + " 毫秒"); }
     @Override protected void onResume() { super.onResume(); resumed = true; }
-    @Override protected void onPause() { resumed = false; super.onPause(); }
+
+    /** 系统忙的时候主页键偶尔会漏给固件，把它的空壳桌面叫到我们前面来：看见是它就马上抢回来 */
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
+        UI.main.postDelayed(this::reclaim, 150);
+        UI.main.postDelayed(this::reclaim, 700);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void reclaim() {
+        if (resumed || isDestroyed()) return;
+        java.util.List<android.app.ActivityManager.RunningTaskInfo> l = ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getRunningTasks(1);
+        if (l.isEmpty() || l.get(0).topActivity == null || !Keys.HUSK.equals(l.get(0).topActivity.getClassName())) return;
+        android.util.Log.i(UI.TAG, "被空壳桌面顶掉了，抢回来");
+        if (Keys.live != null) Keys.live.sweep(6000);
+        startActivity(new Intent(Intent.ACTION_MAIN).setClass(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+    }
+
     @Override protected void onStop() { super.onStop(); visible = false; mine.sleep(); }
     @Override protected void onDestroy() { super.onDestroy(); if (desk == mine) desk = null; }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); mine.home(); }
