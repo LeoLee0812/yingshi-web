@@ -12,7 +12,7 @@ import cloud
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = pathlib.Path.home() / 'Pictures/投影仪贴图'
 TMP = ROOT / '.cache/stickers'
-CONF = json.loads((TMP / 'config.json').read_text())  # {"ip": 投影仪地址}，影视站记着更新的地址就用它那个
+CONF = json.loads((TMP / 'config.json').read_text())  # {"ip": 投影仪地址, "serial": 序列号}，影视站记着更新的地址就用它那个
 STATE = TMP / 'synced'
 DEST = '/sdcard/Android/data/site.leolee.home/files/stickers'
 KINDS = {'chiikawa': '吉伊卡哇', 'xmas': '圣诞'}  # 主题贴纸，名字跟 tv-home 的 Prints.java 对应
@@ -127,7 +127,9 @@ def connect():
     dev = f'{ip}:5555'
     try:
         subprocess.run([ADB, 'connect', dev], capture_output=True, timeout=20)
-        return adb('get-state').stdout.strip() == 'device'
+        if adb('get-state').stdout.strip() != 'device': return False
+        # 只认自己那台：config.json 里记着它的序列号，别的投影仪就算地址碰巧一样也不推
+        return adb('shell', 'getprop', 'ro.serialno').stdout.strip() == CONF.get('serial', '')
     except subprocess.TimeoutExpired: return False
 
 

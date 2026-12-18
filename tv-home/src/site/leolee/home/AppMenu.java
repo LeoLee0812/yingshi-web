@@ -35,11 +35,12 @@ final class AppMenu extends Panel {
         List<Item> items = new ArrayList<>();
         int hidden = Apps.buried(c);
         boolean off = Apps.hidden(c).contains(a.pkg);
+        // 家庭版不给应用信息和卸载：误点一下应用就没了
         items.add(new Item(R.drawable.ic_move, Lang.t("挪个位置", "위치 옮기기"), desk::lift));
         items.add(off ? new Item(R.drawable.ic_eye, Lang.t("放回桌面", "홈에 다시 표시"), () -> { Apps.hide(c, a.pkg, false); desk.apps(); })
                 : new Item(R.drawable.ic_eye_off, Lang.t("从桌面隐藏", "홈에서 숨기기"), () -> { Apps.hide(c, a.pkg, true); desk.apps(); }));
-        if (!a.clean()) items.add(new Item(R.drawable.ic_info, Lang.t("应用信息", "앱 정보"), () -> open(c, new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)))));
-        if (!a.system) items.add(new Item(R.drawable.ic_trash, Lang.t("卸载", "삭제"), () -> open(c, new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)))));
+        if (!a.clean() && !Edition.FAMILY) items.add(new Item(R.drawable.ic_info, Lang.t("应用信息", "앱 정보"), () -> open(c, new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)))));
+        if (!a.system && !Edition.FAMILY) items.add(new Item(R.drawable.ic_trash, Lang.t("卸载", "삭제"), () -> open(c, new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)))));
         if (hidden > 0) items.add(new Item(R.drawable.ic_layout_grid, desk.all() ? Lang.t("收起隐藏的", "숨긴 앱 접기") : Lang.t("看看隐藏的 · ", "숨긴 앱 보기 · ") + hidden, desk::reveal));
         float tall = items.size() * ROW + 2 * PAD, x = Math.max(UI.X0 - 20, Math.min(UI.X1 - W + 20, left + UI.TW / 2f - W / 2f));
         boolean above = top - tall - 40 > 30; // 上面放得下就放上面

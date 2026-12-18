@@ -120,7 +120,7 @@ final class ThemeSheet extends Panel {
         if (g > 0) UI.shadow(c, r, 36, 12, 0.5f * g, p);
         Bitmap b = pics[i];
         p.setColor(0xFF3A3542);
-        if (b != null) { p.setShader(Prints.fill(b, r, 0.5f)); p.setColor(0xFFFFFFFF); }
+        if (b != null) { p.setShader(UI.fill(b, r, 0.5f)); p.setColor(0xFFFFFFFF); }
         c.drawRoundRect(r, 28, 28, p);
         p.setShader(null);
         if (g > 0) {

@@ -29,6 +29,7 @@ final class Store {
      * theme 主题、festive 圣诞装饰、lamp 亮度、place/placeKo/lat/lon 天气的城市（中文名、韩文名、经纬度）。没写的不动
      */
     static void config(Context c) {
+        Adb.adopt(c);
         File f = new File(c.getExternalFilesDir(null), "config.json");
         if (!f.exists()) return;
         try {

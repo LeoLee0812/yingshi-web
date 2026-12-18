@@ -1,0 +1,13 @@
+{
+ "order": ["com.xiaodianshi.tv.yst", "com.gitvdemo.video", "org.smarttube.stable", "com.netease.cloudmusic.tv", "com.spotify.tv.android",
+  "com.ktcp.video", "com.tencent.qqmusictv", "com.hpplay.happyplay.aw", "site.leolee.tv", "site.leolee.home/clean",
+  "com.formovie.gsettings", "com.fengos.fmexplorer", "com.follow.clash", "com.shafa.market"],
+ "name.org.smarttube.stable": "YouTube",
+ "name.com.follow.clash": "VPN",
+ "name.com.gitvdemo.video": "奇异果 · 爱奇艺",
+ "name.com.ktcp.video": "极光 · 腾讯视频",
+ "name.com.hpplay.happyplay.aw": "手机投屏",
+ "name.com.formovie.gsettings": "投影设置",
+ "name.com.fengos.fmexplorer": "文件 · U 盘",
+ "lamp": 100
+}

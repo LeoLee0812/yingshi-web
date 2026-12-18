@@ -157,7 +157,7 @@ final class Viewer extends View implements Sheet {
     private void haze(Canvas c, Shot s, float a) {
         if (s.haze == null || a <= 0) return;
         r.set(full);
-        Prints.fill(m, s.haze, r, 0.5f);
+        UI.fill(m, s.haze, r, 0.5f);
         c.save();
         c.concat(m);
         p.setAlpha(Math.round(130 * a * s.fade));
@@ -199,7 +199,7 @@ final class Viewer extends View implements Sheet {
         }
         if (b != null) {
             BitmapShader sh = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            Prints.fill(m, b, r, 0.4f);
+            UI.fill(m, b, r, 0.4f);
             sh.setLocalMatrix(m);
             p.setShader(sh);
             p.setColor(UI.fade(0xFFFFFFFF, a * s.fade));

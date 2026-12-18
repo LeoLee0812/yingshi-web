@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 IP="${1:-$(python3 -c 'import json;print(json.load(open("state/tv.json"))["ip"])'):5555}"
 D=(adb -s "$IP"); P=site.leolee.home; F=/sdcard/Android/data/$P/files
 sh() { "${D[@]}" shell "$@" </dev/null; }
+# 这一版带照片，只往自己那台上装：.cache/home/serial 里记着序列号，对不上就停
+if [ -e .cache/home/serial ] && [ "$(sh getprop ro.serialno | tr -d '\r')" != "$(cat .cache/home/serial)" ]; then echo "这不是自己那台投影仪，不装。别的投影仪用家庭版：tv-home/family/"; exit 1; fi
 
 # 键盘先装：新版把主题那个地址让出来了，桌面才接得住
 "${D[@]}" install -r tv-ime/out/hangul.apk

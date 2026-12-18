@@ -4,13 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.BitmapShader;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.util.Log;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -205,26 +202,11 @@ final class Prints {
         p.setColor(0xFFFDFBF8);
         c.drawRoundRect(r, R, R, p);
         r.inset(EDGE, EDGE);
-        p.setShader(fill(b, r, 0.4f));
+        p.setShader(UI.fill(b, r, 0.4f));
         p.setColor(0xFFFFFFFF);
         c.drawRoundRect(r, R - EDGE + 2, R - EDGE + 2, p);
         b.recycle();
         return out;
-    }
-
-    /** 图铺满 r，多出来的裁掉。top 是竖着裁时上面留多少：人脸多半偏上，所以少裁上面 */
-    static BitmapShader fill(Bitmap b, RectF r, float top) {
-        BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-        Matrix m = new Matrix();
-        fill(m, b, r, top);
-        s.setLocalMatrix(m);
-        return s;
-    }
-
-    static void fill(Matrix m, Bitmap b, RectF r, float top) {
-        float k = Math.max(r.width() / b.getWidth(), r.height() / b.getHeight());
-        m.setScale(k, k);
-        m.postTranslate(r.left - (b.getWidth() * k - r.width()) / 2, r.top - (b.getHeight() * k - r.height()) * top);
     }
 
     /** 主题贴纸电脑上已经抠好、带着 30 宽的影子边，缩到差不多大小，留边改成跟相纸一样 */

@@ -172,6 +172,21 @@ final class UI {
         }
     }
 
+    /** 图铺满 r，多出来的裁掉。top 是竖着裁时上面留多少：人脸多半偏上，所以少裁上面 */
+    static BitmapShader fill(Bitmap b, RectF r, float top) {
+        BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        Matrix m = new Matrix();
+        fill(m, b, r, top);
+        s.setLocalMatrix(m);
+        return s;
+    }
+
+    static void fill(Matrix m, Bitmap b, RectF r, float top) {
+        float k = Math.max(r.width() / b.getWidth(), r.height() / b.getHeight());
+        m.setScale(k, k);
+        m.postTranslate(r.left - (b.getWidth() * k - r.width()) / 2, r.top - (b.getHeight() * k - r.height()) * top);
+    }
+
     /** 一块磨砂玻璃：从糊好的壁纸上裁下 (x, y, w, h) 正后面那一块，罩一层颜色，描一圈上亮下暗的边。四周多留 2 像素 */
     static Bitmap plate(Bitmap frost, float x, float y, float w, float h, float round, int tint) {
         Bitmap t = Bitmap.createBitmap((int) w + 4, (int) h + 4, Bitmap.Config.ARGB_8888);

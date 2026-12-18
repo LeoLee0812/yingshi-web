@@ -18,7 +18,7 @@ final class Http {
         c.setConnectTimeout(10000);
         c.setReadTimeout(30000);
         if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
-        c.setRequestProperty("User-Agent", "our-album-tv");
+        c.setRequestProperty("User-Agent", Edition.AGENT);
         return c;
     }
 

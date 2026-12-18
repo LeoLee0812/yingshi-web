@@ -393,6 +393,16 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
         } else if (!up) bar.step(left ? -1 : 1);
     }
 
+    /** 「全部应用」键：翻到第二排，所有应用一屏看全；已经翻上去了就回第一排 */
+    void page() {
+        if (over != null) over.close();
+        if (zone == BAR) bar.leave(); else if (zone == WALL) wall.leave();
+        boolean down = zone == APPS && shelf.row() == 0 || zone != APPS;
+        zone = APPS;
+        shelf.home(true);
+        if (down) shelf.move(KeyEvent.KEYCODE_DPAD_DOWN, 0);
+    }
+
     /** 按住左键到了最左边还不放：从左边拉出侧边设置栏 */
     private boolean pull(long held) {
         long now = SystemClock.uptimeMillis();

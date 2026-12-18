@@ -20,6 +20,7 @@ import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
+import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
@@ -158,6 +159,23 @@ final class Adb {
         b.putInt(pk.getPublicExponent().intValue());
         String s = Base64.encodeToString(b.array(), Base64.NO_WRAP) + " leo-home@projector\0";
         return s.getBytes("UTF-8");
+    }
+
+    /**
+     * 电脑放过来的 files/adbkey（电脑连投影仪用的那把，PEM 格式）收进私有目录，收完删掉。
+     * 正式版固件连本机 ADB 也要授权，跟电脑共用一把，投影仪上就只用点一次「允许」
+     */
+    static void adopt(Context c) {
+        File f = new File(c.getExternalFilesDir(null), "adbkey");
+        if (!f.exists()) return;
+        try {
+            byte[] der = Base64.decode(new String(readAll(f), "UTF-8").replaceAll("-----[^-]+-----|\\s", ""), Base64.DEFAULT);
+            RSAPrivateKey k = (RSAPrivateKey) KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(der));
+            write(new File(c.getFilesDir(), "adbkey"), der);
+            write(new File(c.getFilesDir(), "adbkey.pub"), (k.getModulus() + ",65537").getBytes("UTF-8")); // adb 生成的钥匙指数固定是 65537
+            Log.i(UI.TAG, "跟电脑共用一把调试钥匙");
+        } catch (Exception e) { Log.w(UI.TAG, "电脑给的钥匙没读懂", e); }
+        f.delete();
     }
 
     /** 第一次生成一对 2048 位 RSA 钥匙，存在 App 私有目录里 */

@@ -22,9 +22,12 @@ import android.view.KeyEvent;
  */
 final class Control extends Panel {
     private static final int SOURCE = 0, WIFI = 1, SETTINGS = 2, CLEAN = 3, FOCUS = 4, DREAM = 5, LANG = 6, POWER = 7;
+    /** 家庭版少两个（游戏机、语言），一排三个，大一点 */
+    private static final int[] SHOWN = Edition.FAMILY ? new int[] {WIFI, SETTINGS, CLEAN, FOCUS, DREAM, POWER} : new int[] {SOURCE, WIFI, SETTINGS, CLEAN, FOCUS, DREAM, LANG, POWER};
+    private static final int COLS = SHOWN.length / 2;
     private static final int[] ICONS = {R.drawable.ic_gamepad_2, R.drawable.ic_wifi, R.drawable.ic_settings, R.drawable.ic_brush_cleaning,
             R.drawable.ic_focus, R.drawable.ic_images, R.drawable.ic_languages, R.drawable.ic_power};
-    private static final float PX = 1168, PY = 44, PW = 640, PAD = 34, CELL = (PW - 2 * PAD) / 4, HEAD = 74, LINE = 158, BAR = 92, GAP = 14, ROUND = 58;
+    private static final float PX = 1168, PY = 44, PW = 640, PAD = 34, CELL = (PW - 2 * PAD) / COLS, HEAD = 74, LINE = 158, BAR = 92, GAP = 14, ROUND = 58;
     private static final float PH = PAD + HEAD + 2 * LINE + 8 + 3 * BAR + 2 * GAP + PAD;
     private static final int[] STOPS = {5, 10, 15, 30, 60}; // 睡眠滚轮滚到这几个常用值会顿一下
 
@@ -79,11 +82,11 @@ final class Control extends Panel {
         boolean left = k == KeyEvent.KEYCODE_DPAD_LEFT, right = k == KeyEvent.KEYCODE_DPAD_RIGHT;
         if (k == KeyEvent.KEYCODE_DPAD_UP) { if (row > 0) { row--; if (row == 1) col = last; } }
         else if (k == KeyEvent.KEYCODE_DPAD_DOWN) { if (row < 4) { if (row < 2) last = col; row++; } }
-        else if (row < 2) col = Math.max(0, Math.min(3, col + (left ? -1 : 1)));
+        else if (row < 2) col = Math.max(0, Math.min(COLS - 1, col + (left ? -1 : 1)));
         else if (row == 2) {
             int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), v = am.getStreamVolume(AudioManager.STREAM_MUSIC), d = h > 900 ? 2 : 1;
             am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(0, Math.min(max, v + (left ? -d : d))), 0);
-        } else if (row == 3) lamp.step(left ? -1 : 1);
+        } else if (row == 3) { if (lamp.root()) lamp.step(left ? -1 : 1); }
         else if (left || right) wheel(right ? 1 : -1, h > 0);
         redraw();
     }
@@ -115,14 +118,17 @@ final class Control extends Panel {
         if (row == 2) {
             boolean mute = am.isStreamMute(AudioManager.STREAM_MUSIC);
             am.adjustStreamVolume(AudioManager.STREAM_MUSIC, mute ? AudioManager.ADJUST_UNMUTE : AudioManager.ADJUST_MUTE, 0);
-        } else if (row == 3) { if (lamp.dark()) lamp.wake(); else lamp.set(0); }
+        } else if (row == 3 && !lamp.root()) open(side());
+        else if (row == 3) { if (lamp.dark()) lamp.wake(); else lamp.set(0); }
         else if (row == 4) { if (pick >= 0) { UI.main.removeCallbacks(start); start.run(); } else if (lamp.left() > 0) lamp.sleepIn(0); }
-        else switch (row * 4 + col) {
+        else switch (SHOWN[row * COLS + col]) {
             case SOURCE: open(new Intent().setClassName("site.leolee.hdmi", "site.leolee.hdmi.HdmiActivity")); break;
             case WIFI: open(new Intent(Settings.ACTION_WIFI_SETTINGS)); break;
             case SETTINGS: open(side()); break;
             case CLEAN: close(); Clean.run(c); break;
-            case FOCUS: close(); Hud.say(c, R.drawable.ic_focus, Lang.t("正在对焦…", "초점 맞추는 중…"), 4000); lamp.focus(); break;
+            case FOCUS:
+                if (!lamp.root()) { open(side()); Hud.say(c, R.drawable.ic_focus, Lang.t("在左边选「自动对焦」", "왼쪽에서 ‘자동 초점’을 선택하세요"), 5000); break; }
+                close(); Hud.say(c, R.drawable.ic_focus, Lang.t("正在对焦…", "초점 맞추는 중…"), 4000); lamp.focus(); break;
             case DREAM: host.leave(() -> dream(c)); break;
             case LANG: open(new Intent().setClassName("site.leolee.hangul", "site.leolee.hangul.LanguageActivity")); break;
             default:
@@ -167,7 +173,7 @@ final class Control extends Panel {
         p.setColor(0xFFFFFFFF);
         c.drawBitmap(back, PX - 2, PY - 2, p);
         head(c);
-        for (int i = 0; i < 8; i++) button(c, i);
+        for (int i = 0; i < SHOWN.length; i++) button(c, i);
         float y = PY + PAD + HEAD + 2 * LINE + 8;
         volume(c, y);
         bright(c, y + BAR + GAP);
@@ -182,7 +188,7 @@ final class Control extends Panel {
         text.setTextSize(23);
         String w = net.ssid != null ? net.ssid : net.wifi ? Lang.t("Wi-Fi 已连接", "Wi-Fi 연결됨") : net.wired ? Lang.t("网线", "유선") : Lang.t("没联网", "연결 안 됨");
         x = chip(c, x, y, net.wifi ? R.drawable.ic_wifi : net.wired ? R.drawable.ic_ethernet_port : R.drawable.ic_wifi_off, w);
-        if (net.vpn) x = chip(c, x, y, R.drawable.ic_shield_check, Lang.t("梯子", "VPN"));
+        if (net.vpn) x = chip(c, x, y, R.drawable.ic_shield_check, Edition.FAMILY ? "VPN" : Lang.t("梯子", "VPN"));
         if (net.speaker != null) chip(c, x, y, R.drawable.ic_speaker, net.speaker);
     }
 
@@ -195,18 +201,19 @@ final class Control extends Panel {
     }
 
     private void button(Canvas c, int i) {
-        boolean me = row == i / 4 && col == i % 4;
-        float x = PX + PAD + CELL * (i % 4 + 0.5f), y = PY + PAD + HEAD + LINE * (i / 4) + 48, rad = me ? 52 : 46;
+        boolean me = row == i / COLS && col == i % COLS;
+        int what = SHOWN[i];
+        float x = PX + PAD + CELL * (i % COLS + 0.5f), y = PY + PAD + HEAD + LINE * (i / COLS) + 48, rad = me ? 52 : 46;
         if (me) { r.set(x - rad, y - rad, x + rad, y + rad); UI.shadow(c, r, 22, 8, 0.4f, p); }
-        boolean warn = i == POWER && me && sure;
+        boolean warn = what == POWER && me && sure;
         p.setColor(warn ? 0xFFFF5A4F : me ? 0xFFFFFFFF : 0x29FFFFFF);
         c.drawCircle(x, y, rad, p);
-        UI.icon(c, getContext(), ICONS[i], x, y, me ? 46 : 42, p, warn || !me ? 0xFFFFFFFF : 0xFF1C1A20);
+        UI.icon(c, getContext(), ICONS[what], x, y, me ? 46 : 42, p, warn || !me ? 0xFFFFFFFF : 0xFF1C1A20);
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(me ? UI.semi : UI.medium);
         text.setTextSize(23);
         text.setColor(me ? 0xFFFFFFFF : 0xBFFFFFFF);
-        c.drawText(UI.cut(warn ? Lang.t("再按一次", "한 번 더") : name(i), text, CELL + 6), x, y + 84, text);
+        c.drawText(UI.cut(warn ? Lang.t("再按一次", "한 번 더") : name(what), text, CELL + 6), x, y + 84, text);
     }
 
     /** 一条：里面从左填到 v，图标和名字在左边，数值在右边 */
@@ -256,6 +263,7 @@ final class Control extends Panel {
     }
 
     private void bright(Canvas c, float y) {
+        if (!lamp.root()) { bar(c, y, row == 3, 0, R.drawable.ic_sun, Lang.t("亮度", "밝기"), Lang.t("在设置 · 图像里调", "설정 · 화면에서"), 0xFFFFD37A); return; }
         int v = lamp.level();
         bar(c, y, row == 3, v / 100f, v == 0 ? R.drawable.ic_moon : v < 50 ? R.drawable.ic_sun_dim : R.drawable.ic_sun, Lang.t("亮度", "밝기"), v == 0 ? Lang.t("熄灯", "끄기") : v + "%", 0xFFFFD37A);
     }

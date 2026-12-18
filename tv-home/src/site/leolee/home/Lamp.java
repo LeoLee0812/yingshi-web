@@ -7,6 +7,7 @@ import android.util.Log;
  * 投影仪的灯和睡眠定时。系统设置里的「亮度」只改画面明暗，真正的灯在 /sys/class/projector/misc/bl_value（出厂 85），
  * 只有 root 能写，所以借本机 ADB。这里一律用 0 到 100，100 就是出厂亮度，0 是熄灯听歌。
  * 断电重开会回到出厂值，开机时把上次的补上。睡眠定时到点前最后一分钟灯慢慢暗下去，然后进待机。
+ * 新一点的固件拿不到 root：灯和自动对焦都叫不动，界面上改成带人去系统设置里弄。
  */
 final class Lamp {
     private static final int FACTORY = 85;
@@ -14,12 +15,24 @@ final class Lamp {
     private static Lamp one;
     private final Context ctx;
     private int level;
-    private boolean boosted;
+    private boolean boosted, root;
     Runnable watch; // 控制中心开着时，数字变了叫它重画
 
     static Lamp get(Context c) { return one != null ? one : (one = new Lamp(c.getApplicationContext())); }
 
-    private Lamp(Context c) { ctx = c; level = Store.sp(c).getInt("lamp", 100); }
+    private Lamp(Context c) { ctx = c; level = Store.sp(c).getInt("lamp", 100); root = Store.sp(c).getBoolean("root", true); }
+
+    boolean root() { return root; }
+
+    /** 问一声有没有 root。连不上 ADB 时说明不了什么，保持原来的判断 */
+    void probe() {
+        Adb.run(ctx, "su 0 id", 10, got -> {
+            if (got == null) return;
+            root = got.contains("uid=0") && !Store.sp(ctx).getBoolean("noroot", false); // noroot：在有 root 的机器上假装没有，测试用
+            Store.sp(ctx).edit().putBoolean("root", root).apply();
+            if (!root) { level = 100; Log.i(UI.TAG, "这台拿不到 root，调灯和自动对焦交给系统设置"); }
+        });
+    }
 
     int level() { return level; }
 
@@ -50,6 +63,7 @@ final class Lamp {
     private int wanted = -1;
 
     private void push(int n) {
+        if (!root) return;
         boolean idle = wanted < 0;
         wanted = n;
         if (idle) write();
@@ -80,7 +94,8 @@ final class Lamp {
 
     /** 叫一次自动对焦：广播是系统级的，普通 adb 身份也发不了（会报 Permission Denial），要用 root */
     void focus() {
-        boost(14000);
+        if (!root) return;
+        boost(20000); // 开机头一次要从头到尾扫一遍，十七八秒
         Adb.run(ctx, "su 0 am broadcast -a fengos.intent.action.START_FOCUS -p com.fengmi.projector.imaging");
     }
 

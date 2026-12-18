@@ -18,6 +18,7 @@ import android.view.View;
  */
 final class TopBar extends View {
     static final int SWAP = 0, THEME = 1, CENTER = 2;
+    private static final int[] SHOWN = Edition.FAMILY ? new int[] {SWAP, CENTER} : new int[] {SWAP, THEME, CENTER}; // 家庭版只有风景一套，不用选主题
     static final int VW = 900, VH = 170;
     private static final float H = 76, TOP = 10, PAD = 8;
     private final Paint p = UI.paint();
@@ -63,11 +64,13 @@ final class TopBar extends View {
     void leave() { focused = false; at = CENTER; go(); }
 
     boolean step(int d) {
-        int n = at + d;
-        if (n < 0 || n > CENTER) return false;
-        at = n;
-        go();
-        return true;
+        for (int i = 0; i < SHOWN.length; i++) if (SHOWN[i] == at) {
+            if (i + d < 0 || i + d >= SHOWN.length) return false;
+            at = SHOWN[i + d];
+            go();
+            return true;
+        }
+        return false;
     }
 
     /** 正在换照片：箭头转起来 */
@@ -94,7 +97,7 @@ final class TopBar extends View {
         anim.start();
     }
 
-    private String label(int i) { return i == SWAP ? Lang.t("换一批", "바꾸기") : i == THEME ? Lang.t("主题", "테마") : Lang.t("控制中心", "제어 센터"); }
+    private String label(int i) { return i == SWAP ? Edition.FAMILY ? "换一张" : Lang.t("换一批", "바꾸기") : i == THEME ? Lang.t("主题", "테마") : Lang.t("控制中心", "제어 센터"); }
 
     @Override
     protected void onDraw(Canvas c) {
@@ -103,7 +106,7 @@ final class TopBar extends View {
         for (int m : marks) if (m != 0) extra += 42;
         float[] w = new float[3];
         float all = 2 * PAD;
-        for (int i = 0; i < 3; i++) { w[i] = seg + (i == CENTER ? extra + 6 : 0) + open[i] * (text.measureText(label(i)) + 22); all += w[i]; }
+        for (int i : SHOWN) { w[i] = seg + (i == CENTER ? extra + 6 : 0) + open[i] * (text.measureText(label(i)) + 22); all += w[i]; }
         // 底：深色半透明，一圈细亮边
         r.set(VW - 2 - all, TOP, VW - 2, TOP + H);
         p.setColor(0x66120F16);
@@ -114,7 +117,7 @@ final class TopBar extends View {
         c.drawRoundRect(r, H / 2, H / 2, p);
         p.setStyle(Paint.Style.FILL);
         float x = r.left + PAD, cy = TOP + H / 2, in = H / 2 - PAD;
-        for (int i = 0; i < 3; i++) {
+        for (int i : SHOWN) {
             float f = open[i];
             if (f > 0) {
                 r.set(x, TOP + PAD, x + w[i], TOP + H - PAD);

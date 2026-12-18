@@ -40,7 +40,7 @@ final class Apps {
     static final class App {
         String pkg, cls, label;
         Bitmap art;
-        boolean system;
+        boolean system, hdmi;
 
         boolean clean() { return CLEAN.equals(pkg); }
     }
@@ -80,7 +80,7 @@ final class Apps {
         SharedPreferences sp = Store.sp(c);
         List<String> order = list(sp, "order"), hidden = hidden(c);
         Set<String> seen = new HashSet<>(SKIP);
-        seen.add(c.getPackageName());
+        if (!Edition.FAMILY) seen.add(c.getPackageName()); // 家庭版的 HDMI 入口就在桌面自己的包里
         List<App> out = new ArrayList<>();
         for (String cat : new String[] {Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER}) {
             for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(cat), 0)) {
@@ -90,6 +90,7 @@ final class Apps {
                 a.pkg = i.packageName;
                 a.cls = i.name;
                 a.system = (i.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                a.hdmi = a.pkg.equals(c.getPackageName());
                 a.label = sp.getString("name." + a.pkg, null);
                 if (a.label == null) a.label = r.loadLabel(pm).toString();
                 out.add(a);
@@ -140,9 +141,12 @@ final class Apps {
         PackageManager pm = c.getPackageManager();
         Bitmap b = Bitmap.createBitmap(AW, AH, Bitmap.Config.ARGB_8888);
         Canvas v = new Canvas(b);
+        if (a.hdmi) { own(c, v, R.drawable.ic_hdmi_port, a.label, 0xFF2FB8A6, 0xFF14766F); return b; }
         switch (a.pkg) { // 自家的工具用同一套封面，比它们自带的白底横幅好看
             case CLEAN: own(c, v, R.drawable.ic_brush_cleaning, a.label, 0xFF4FB3FF, 0xFF2D62F0); return b;
             case "site.leolee.hangul": own(c, v, R.drawable.ic_languages, a.label, 0xFFB28DFF, 0xFF6F4FE0); return b;
+            case "com.follow.clash": own(c, v, R.drawable.ic_shield_check, a.label, 0xFF5B7BFF, 0xFF3A3FC4); return b;
+            case "com.fengos.fmexplorer": own(c, v, R.drawable.ic_folder, a.label, 0xFFFFB84D, 0xFFE07A1F); return b;
             case "com.formovie.gsettings": own(c, v, R.drawable.ic_settings, a.label, 0xFF7E8CA3, 0xFF414B5E); return b;
             default:
         }
@@ -210,7 +214,7 @@ final class Apps {
         Matrix m = new Matrix();
         // 来路不一的图先缩到差不多大再贴，免得缩太狠发毛
         while (s.getWidth() > AW * 2.2f) s = Bitmap.createScaledBitmap(s, s.getWidth() / 2, s.getHeight() / 2, true);
-        Prints.fill(m, s, r, 0.5f);
+        UI.fill(m, s, r, 0.5f);
         android.graphics.BitmapShader sh = new android.graphics.BitmapShader(s, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         sh.setLocalMatrix(m);
         p.setShader(sh);

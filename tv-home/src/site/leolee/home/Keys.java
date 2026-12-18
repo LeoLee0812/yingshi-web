@@ -56,7 +56,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
                     if (i.getBooleanExtra("photo", false)) sweet.photo(i.getStringExtra("from"), i.getIntExtra("n", 1), null, busy());
                     else sweet.hearts(i.getStringExtra("from"), i.getIntExtra("n", 1), busy());
                     break;
-                case Intent.ACTION_LOCALE_CHANGED: korean("su 0 sh -c 'kill $(pidof cn.formovie.fengos.settings)'"); break; // 侧边设置栏常驻后台，不会自己换文字，结束它让系统重新拉起
+                case Intent.ACTION_LOCALE_CHANGED: if (!Edition.FAMILY) korean("su 0 sh -c 'kill $(pidof cn.formovie.fengos.settings)'"); break; // 侧边设置栏常驻后台，不会自己换文字，结束它让系统重新拉起
                 case Intent.ACTION_CLOSE_SYSTEM_DIALOGS: if ("screensaver".equals(i.getStringExtra("reason"))) dream(); break; // 没人动到点了，固件只喊自带的屏保
                 default: booted(); // 待机式关机再开机
             }
@@ -69,6 +69,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         UI.init(this);
         Store.config(this);
         lamp = Lamp.get(this);
+        lamp.probe();
         lamp.restore();
         lamp.resume(); // 睡眠定时没走完的接着倒数
         sweet = new Sweet(this);
@@ -85,7 +86,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         for (String a : new String[] {Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CLOSE_SYSTEM_DIALOGS, "site.leolee.STICKERS", "site.leolee.THEME", "site.leolee.SWEET", "fengos.intent.action.ACTION_FAST_BOOT"}) f.addAction(a);
         registerReceiver(events, f);
         Log.i(UI.TAG, "按键守护挂上了");
-        korean("su 0 sh /data/local/ko/apply.sh 2>&1");
+        if (!Edition.FAMILY) korean("su 0 sh /data/local/ko/apply.sh 2>&1");
         // 系统每次真正开机都会把 BOOT_COUNT 加一，靠它区分「刚开机」和「服务被系统重启」
         int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), seen = Store.sp(this).getInt("boot", -1);
         Store.sp(this).edit().putInt("boot", boot).apply();
@@ -100,8 +101,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
     }
 
     private void booted() {
-        ask = true;
-        UI.main.postDelayed(language, 2500);
+        if (!Edition.FAMILY) { ask = true; UI.main.postDelayed(language, 2500); }
         if (lamp != null) lamp.restore();
     }
 
@@ -154,11 +154,34 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         }
     };
 
+    /** 「全部应用」键：在桌面上就翻页；在别的 App 里先回桌面，画面出来了再翻 */
+    private void page() {
+        if (HomeActivity.resumed && HomeActivity.desk != null) { HomeActivity.desk.page(); return; }
+        goHome();
+        paging = 0;
+        UI.main.postDelayed(turn, 200);
+    }
+
+    private int paging;
+    private final Runnable turn = new Runnable() {
+        @Override public void run() {
+            if (HomeActivity.resumed && HomeActivity.desk != null) HomeActivity.desk.page();
+            else if (++paging < 15) UI.main.postDelayed(this, 200);
+        }
+    };
+
+    /**
+     * 峰米的侧边设置栏是盖在最上面的一层，不是页面，光把桌面叫到前面它不会收。
+     * 平时按主页键系统会喊这一声，现在键被我们接走了，得自己喊
+     */
+    private void tidy() { sendBroadcast(new Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).putExtra("reason", "homekey")); }
+
     private void goHome() {
         if (android.os.SystemClock.uptimeMillis() - HomeActivity.since > 1000) HomeActivity.since = android.os.SystemClock.uptimeMillis();
         if (lamp != null && lamp.dark()) lamp.wake();
         if (dreaming) performGlobalAction(GLOBAL_ACTION_BACK); // 先退出屏保
         if (over != null) over.close();
+        tidy();
         // 已经在桌面上：就地回到第一个，别再启动一遍。启动是异步的，系统忙时晚到一秒，会把人家刚移走的焦点又拽回来
         if (HomeActivity.resumed && !dreaming && HomeActivity.desk != null) { HomeActivity.desk.home(); return; }
         // 不能带 CATEGORY_HOME：固件见到它就把非系统自带的 App 从候选里剔掉，指名道姓也不行
@@ -179,6 +202,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         if (lamp.dark()) lamp.wake();
         if (over != null) { over.close(); return; }
         if (dreaming) return;
+        tidy();
         if (HomeActivity.resumed && HomeActivity.desk != null) { HomeActivity.desk.center(); return; }
         Control c = new Control(this, this, null, true);
         if (Overlay.add(this, c)) { over = c; remote.reset(); }
@@ -207,7 +231,10 @@ public class Keys extends AccessibilityService implements Sheet.Host {
             if (first) {
                 boolean twice = e.getEventTime() - lastApps < 500;
                 lastApps = twice ? 0 : e.getEventTime();
-                ime(!twice); // 连按两下：切过去又切回来等于没动，顺便清内存
+                // 连按两下是清内存：刚翻过去的页再翻回来、刚切的输入法再切回来，等于没动
+                if (!Edition.FAMILY) ime(!twice);
+                else if (!twice || HomeActivity.resumed) UI.main.post(this::page);
+                else UI.main.removeCallbacks(turn);
                 if (twice) UI.main.post(() -> Clean.run(this));
             }
             return true;
@@ -241,6 +268,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
 
     /** 语音键给不给键盘 App。只有正在用韩语键盘、或者有 App 在听写时才去问，最多等 0.3 秒，别卡住按键 */
     private boolean voice(String what) {
+        if (Edition.FAMILY) return false; // 没有韩语键盘，语音键归系统自己的助手
         String now = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
         if (!ThemeProvider.dictating && (now == null || !now.startsWith(IME + "/"))) return false;
         FutureTask<Boolean> t = new FutureTask<>(() -> { Bundle b = getContentResolver().call(BRIDGE, "voice", what, null); return b != null && b.getBoolean("mine"); });
