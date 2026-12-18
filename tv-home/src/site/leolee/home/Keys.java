@@ -176,7 +176,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         if (lamp.dark()) lamp.wake();
         if (over != null) { over.close(); return; }
         if (dreaming) return;
-        if (HomeActivity.visible && HomeActivity.desk != null) { HomeActivity.desk.center(); return; }
+        if (HomeActivity.resumed && HomeActivity.desk != null) { HomeActivity.desk.center(); return; }
         Control c = new Control(this, this, null, true);
         if (Overlay.add(this, c)) { over = c; remote.reset(); }
     };

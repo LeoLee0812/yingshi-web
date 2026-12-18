@@ -30,6 +30,13 @@ final class Viewer extends View implements Sheet {
         Gallery.Photo from;
         Bitmap big, haze;
         float fade; // 大图解好后盖住小图
+
+        /** 大图几 MB，看完马上还掉 */
+        void drop() {
+            for (Bitmap b : new Bitmap[] {big, haze}) if (b != null) b.recycle();
+            big = haze = null;
+            fade = 0;
+        }
     }
 
     private final Host host;
@@ -60,6 +67,7 @@ final class Viewer extends View implements Sheet {
 
     private void take(int d) {
         if (now != null) now.from.setVisibility(VISIBLE);
+        if (old != null) old.drop();
         old = d == 0 ? null : now;
         dir = d;
         Shot s = new Shot();
@@ -79,6 +87,7 @@ final class Viewer extends View implements Sheet {
             if (wait > 0) try { Thread.sleep(wait); } catch (InterruptedException e) { return; } // 等它飞到位再换上清楚的，飞的时候少干点活
             Bitmap got = UI.vram(b);
             UI.main.post(() -> {
+                if (closing || s != now) { got.recycle(); if (small != null) small.recycle(); return; } // 等它解好时已经翻过去了
                 s.big = got;
                 s.haze = small;
                 ValueAnimator a = ValueAnimator.ofFloat(0, 1);
@@ -92,7 +101,7 @@ final class Viewer extends View implements Sheet {
             slide = ValueAnimator.ofFloat(0, 1);
             slide.setDuration(300);
             slide.setInterpolator(UI.EASE);
-            slide.addUpdateListener(a -> { turn = (float) a.getAnimatedValue(); if (turn == 1) old = null; invalidate(); });
+            slide.addUpdateListener(a -> { turn = (float) a.getAnimatedValue(); if (turn == 1 && old != null) { old.drop(); old = null; } invalidate(); });
             slide.start();
         }
     }
@@ -107,7 +116,7 @@ final class Viewer extends View implements Sheet {
         anim.addUpdateListener(a -> {
             t = (float) a.getAnimatedValue();
             invalidate();
-            if (t == 0 && closing) { now.from.setVisibility(VISIBLE); host.drop(this); }
+            if (t == 0 && closing) { now.from.setVisibility(VISIBLE); now.drop(); host.drop(this); }
         });
         anim.start();
     }
@@ -129,6 +138,7 @@ final class Viewer extends View implements Sheet {
         if (closing) return;
         closing = true;
         UI.main.removeCallbacks(curtain);
+        if (old != null) old.drop();
         old = null;
         turn = 1;
         go(0);

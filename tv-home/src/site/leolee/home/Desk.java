@@ -151,6 +151,7 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
         UI.main.removeCallbacks(chores);
         UI.main.removeCallbacks(idle);
         UI.main.postDelayed(free, KEEP);
+        if (later) { later = false; Store.sp(getContext()).edit().putLong("dealt", 0).apply(); } // 欠着的那批，下次回来再换
         if (all) { all = false; listed = ""; }
     }
 
@@ -190,7 +191,11 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
             Bitmap plate = got != null && over instanceof ThemeSheet ? ThemeSheet.plate(got.glass) : null;
             UI.main.post(() -> {
                 if (done != null) done.run();
-                if (mine != papers || got == null || !awake) return;
+                if (got == null) return;
+                if (mine != papers || !awake) { // 等它解好时已经换了主意：显存马上还掉，跟正挂着的那张共用的别动
+                    got.drop(back.paper() != null && got.soft[2] == back.paper().soft[2]);
+                    return;
+                }
                 if (back.empty()) HomeActivity.mark("壁纸");
                 back.show(got);
                 shelf.glass(got.tray);
@@ -204,7 +209,10 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
 
     private void photos(boolean next) { photos(next, null); }
 
+    private boolean later; // 正看着大图时来了新照片，等看完再换
+
     private void photos(boolean next, Runnable done) {
+        if (over instanceof Viewer) { later = true; if (done != null) done.run(); return; }
         int mine = ++deals, theme = Theme.now(getContext());
         Context c = getContext();
         if (next) Store.sp(c).edit().putLong("dealt", System.currentTimeMillis()).apply();
@@ -213,7 +221,8 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
             Runnable ready = () -> UI.main.post(() -> {
                 l.removeIf(p -> p.pic == null);
                 if (done != null) done.run();
-                if (mine != deals || !awake) return;
+                if (over instanceof Viewer) later = true; // 解到一半时点开了大图：别把人家正看的那张抽走
+                if (mine != deals || !awake || over instanceof Viewer) { for (Prints.Print p : l) p.pic.recycle(); return; }
                 if (zone == WALL && over == null && l.isEmpty()) { zone = APPS; shelf.enter(); }
                 if (wall.empty()) HomeActivity.mark("照片");
                 wall.show(l, true);
@@ -320,7 +329,12 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
         addView(s.view(), new LayoutParams(UI.W, UI.H));
     }
 
-    @Override public void drop(Sheet s) { removeView(s.view()); if (over == s) over = null; }
+    @Override
+    public void drop(Sheet s) {
+        removeView(s.view());
+        if (over == s) over = null;
+        if (later && awake && !(over instanceof Viewer)) { later = false; photos(true); }
+    }
 
     @Override public void leave(Runnable open) { if (over != null) over.close(); open.run(); }
 

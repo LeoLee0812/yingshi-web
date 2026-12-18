@@ -13,15 +13,18 @@ sh() { "${D[@]}" shell "$@" </dev/null; }
 "${D[@]}" install -r tv-ime/out/hangul.apk
 "${D[@]}" install -r -g tv-home/out/home.apk
 sh "mkdir -p $F"
+FIRST=0
 if [ "$(sh "[ -d $F/album ] && echo 1 || echo 0" | tr -d '\r')" = 0 ]; then
-  echo "搬照片和贴纸…"
+  FIRST=1; echo "搬照片和贴纸…"
   O=/sdcard/Android/data/site.leolee.clean/files
   sh "[ -d $O/album ] && cp -r $O/album $O/stickers $F/ || true; rm -rf $F/stickers/photo"
   # 云端地址、钥匙和每张照片的版本号，搬了就不用重新下载
   sh "su 0 sh -c 'S=/data/data/site.leolee.clean/shared_prefs/cloud.xml; T=/data/data/$P/shared_prefs; [ -f \$S ] && mkdir -p \$T && cp \$S \$T/cloud.xml && chown -R \$(stat -c %u:%g /data/data/$P) \$T && chmod 771 \$T && chmod 660 \$T/cloud.xml && restorecon -R \$T'" || true
 fi
-# 封面、必应壁纸、应用顺序这些私人的东西放在 .cache/home/，不进仓库
-if [ -d .cache/home ]; then for d in covers daily config.json; do [ -e .cache/home/$d ] && "${D[@]}" push .cache/home/$d $F/ </dev/null | tail -1; done; fi
+# 封面、必应壁纸、应用顺序这些私人的东西放在 .cache/home/，不进仓库。顺序和主题只在头一次给，以后在投影仪上调过的不冲掉
+for d in covers daily $([ $FIRST = 1 ] && echo config.json); do
+  if [ -e .cache/home/$d ]; then "${D[@]}" push .cache/home/$d $F/ </dev/null | tail -1; fi
+done
 "${D[@]}" install -r -g tv-album/out/album.apk
 sh "settings put secure enabled_accessibility_services $P/$P.Keys; settings put secure accessibility_enabled 1"
 sh "am start -n $P/.HomeActivity" | tail -1
