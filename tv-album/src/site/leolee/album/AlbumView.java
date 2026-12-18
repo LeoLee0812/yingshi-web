@@ -266,25 +266,51 @@ class AlbumView extends View {
         c.restore();
     }
 
+    private Bitmap blur; // 大图背后铺的虚化版：同一张照片缩到 48 宽再放大
+    private Bitmap blurOf;
+
     private void drawFull(Canvas c, float w, float h) {
         c.drawColor(0xFF120B08);
-        Bitmap b = get(list.get(at), (int) (w - h * 0.04f), (int) (h * 0.96f), true);
+        Bitmap b = get(list.get(at), (int) (w - h * 0.12f), (int) (h * 0.86f), true);
         if (b != null) last = b; else b = last;
         if (b != null) {
-            float s = Math.min((w - h * 0.04f) / b.getWidth(), h * 0.96f / b.getHeight()), bw = b.getWidth() * s, bh = b.getHeight() * s;
-            r.set((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2);
+            if (blurOf != b) { blurOf = b; blur = Bitmap.createScaledBitmap(b, 48, Math.max(1, 48 * b.getHeight() / b.getWidth()), true); }
+            // 背景：同一张照片虚化铺满，压暗一点
+            float z = Math.max(w / blur.getWidth(), h / blur.getHeight());
+            r.set(w / 2 - blur.getWidth() * z / 2, h / 2 - blur.getHeight() * z / 2, w / 2 + blur.getWidth() * z / 2, h / 2 + blur.getHeight() * z / 2);
             p.setColor(0xFFFFFFFF);
-            c.drawBitmap(b, null, r, p);
+            c.drawBitmap(blur, null, r, p);
+            c.drawColor(0x8C0E0806);
+            // 照片：留出边，圆角加一圈柔和的影子，像放在桌上
+            float s = Math.min((w - h * 0.12f) / b.getWidth(), h * 0.86f / b.getHeight()), bw = b.getWidth() * s, bh = b.getHeight() * s;
+            r.set((w - bw) / 2, (h - bh) / 2 - h * 0.015f, (w + bw) / 2, (h + bh) / 2 - h * 0.015f);
+            float round = h * 0.014f;
+            for (int i = 6; i > 0; i--) {
+                float g = h * 0.006f * i;
+                p.setColor(0x10000000);
+                c.drawRoundRect(r.left - g, r.top - g + h * 0.008f, r.right + g, r.bottom + g + h * 0.008f, round + g, round + g, p);
+            }
+            BitmapShader sh = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            fit.setScale(bw / b.getWidth(), bh / b.getHeight());
+            fit.postTranslate(r.left, r.top);
+            sh.setLocalMatrix(fit);
+            p.setColor(0xFFFFFFFF);
+            p.setShader(sh);
+            c.drawRoundRect(r, round, round, p);
+            p.setShader(null);
         }
         String when = site.leolee.shared.When.of(stem(list.get(at)), ko());
-        if (when != null) {
+        if (when != null) { // 左上角一个半透明小胶囊
             p.setTypeface(Typeface.DEFAULT_BOLD);
             p.setTextAlign(Paint.Align.LEFT);
-            p.setTextSize(h * 0.03f);
+            p.setTextSize(h * 0.026f);
+            float tw = p.measureText(when), x = h * 0.04f, top = h * 0.035f, ph = h * 0.056f;
+            p.setColor(0x66000000);
+            c.drawRoundRect(x, top, x + tw + h * 0.05f, top + ph, ph / 2, ph / 2, p);
+            p.setColor(accent);
+            c.drawCircle(x + h * 0.024f, top + ph / 2, h * 0.006f, p);
             p.setColor(0xF2FFFFFF);
-            p.setShadowLayer(h * 0.008f, 0, 0, 0xCC000000);
-            c.drawText(when, h * 0.045f, h * 0.075f, p);
-            p.clearShadowLayer();
+            c.drawText(when, x + h * 0.038f, top + ph / 2 + h * 0.009f, p);
         }
         String s = getResources().getString(del == 2 ? R.string.sure : R.string.delete);
         p.setTypeface(Typeface.DEFAULT_BOLD);
