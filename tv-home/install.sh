@@ -18,8 +18,10 @@ if [ "$(sh "[ -d $F/album ] && echo 1 || echo 0" | tr -d '\r')" = 0 ]; then
   FIRST=1; echo "搬照片和贴纸…"
   O=/sdcard/Android/data/site.leolee.clean/files
   sh "[ -d $O/album ] && cp -r $O/album $O/stickers $F/ || true; rm -rf $F/stickers/photo"
-  # 云端地址、钥匙和每张照片的版本号，搬了就不用重新下载
-  sh "su 0 sh -c 'S=/data/data/site.leolee.clean/shared_prefs/cloud.xml; T=/data/data/$P/shared_prefs; [ -f \$S ] && mkdir -p \$T && cp \$S \$T/cloud.xml && chown -R \$(stat -c %u:%g /data/data/$P) \$T && chmod 771 \$T && chmod 660 \$T/cloud.xml && restorecon -R \$T'" || true
+  # 上次退回旧桌面时存过应用顺序和主题的，用那份，不用电脑上的
+  if [ "$(sh "[ -f /sdcard/tv-home.xml ] && echo 1 || echo 0" | tr -d '\r')" = 1 ]; then FIRST=0; fi
+  # 云端地址、钥匙和每张照片的版本号也搬过来，就不用重新下载
+  sh "su 0 sh -c 'S=/data/data/site.leolee.clean/shared_prefs/cloud.xml; K=/sdcard/tv-home.xml; T=/data/data/$P/shared_prefs; mkdir -p \$T; [ -f \$S ] && cp \$S \$T/cloud.xml; [ -f \$K ] && cp \$K \$T/home.xml && rm \$K; chown -R \$(stat -c %u:%g /data/data/$P) \$T; chmod 771 \$T; chmod 660 \$T/*.xml; restorecon -R \$T'" || true
 fi
 # 封面、必应壁纸、应用顺序这些私人的东西放在 .cache/home/，不进仓库。顺序和主题只在头一次给，以后在投影仪上调过的不冲掉
 for d in covers daily $([ $FIRST = 1 ] && echo config.json); do

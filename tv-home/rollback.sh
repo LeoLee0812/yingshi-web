@@ -6,6 +6,8 @@ IP="${1:-$(python3 -c 'import json;print(json.load(open("state/tv.json"))["ip"])
 D=(adb -s "$IP"); B=.cache/apk-backup
 sh() { "${D[@]}" shell "$@" </dev/null; }
 sh "pm enable app.orchard.tv; pm enable site.leolee.clean"
+# 新桌面得卸掉（主题那个地址旧键盘也要用，两个装不到一起）。应用顺序、主题先存一份，哪天再装回来还是原来的样子
+sh "su 0 cp /data/data/site.leolee.home/shared_prefs/home.xml /sdcard/tv-home.xml" || true
 "${D[@]}" uninstall site.leolee.home || true
 "${D[@]}" install -r -d $B/hangul-1.20.apk
 "${D[@]}" install -r -d -g $B/album-1.5.apk
