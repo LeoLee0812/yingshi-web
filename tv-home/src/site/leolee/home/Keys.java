@@ -78,6 +78,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
         for (String a : new String[] {Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CLOSE_SYSTEM_DIALOGS, "site.leolee.STICKERS", "site.leolee.THEME", "fengos.intent.action.ACTION_FAST_BOOT"}) f.addAction(a);
         registerReceiver(events, f);
+        Log.i(UI.TAG, "按键守护挂上了");
         korean("su 0 sh /data/local/ko/apply.sh 2>&1");
         // 系统每次真正开机都会把 BOOT_COUNT 加一，靠它区分「刚开机」和「服务被系统重启」
         int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), seen = Store.sp(this).getInt("boot", -1);
@@ -145,7 +146,8 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         if (lamp != null && lamp.dark()) lamp.wake();
         if (dreaming) performGlobalAction(GLOBAL_ACTION_BACK); // 先退出屏保
         if (over != null) over.close();
-        if (HomeActivity.visible && HomeActivity.desk != null) HomeActivity.desk.home();
+        // 已经在桌面上：就地回到第一个，别再启动一遍。启动是异步的，系统忙时晚到一秒，会把人家刚移走的焦点又拽回来
+        if (HomeActivity.resumed && !dreaming && HomeActivity.desk != null) { HomeActivity.desk.home(); return; }
         // 不能带 CATEGORY_HOME：固件见到它就把非系统自带的 App 从候选里剔掉，指名道姓也不行
         startActivity(new Intent(Intent.ACTION_MAIN).setClass(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
     }

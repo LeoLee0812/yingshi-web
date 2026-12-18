@@ -50,7 +50,12 @@ final class Shelf extends FrameLayout {
 
     private static int rowY(int r) { return r == 0 ? FIRST : SECOND + (r - 1) * ROW; }
 
-    private static float stop(int r) { return r == 0 ? 0 : rowY(r) - REST; }
+    /** 选中第 r 排时翻到哪：停在中间，但别翻过头，最后一排离底边留一小截就够 */
+    private float stop(int r) {
+        if (r == 0) return 0;
+        float first = SECOND - REST, end = rowY((tiles.size() - 1) / UI.COLS) + UI.TH + 120 - UI.H;
+        return Math.min(rowY(r) - REST, Math.max(first, end));
+    }
 
     void show(List<Apps.App> l, String keep) {
         for (Tile t : tiles) page.removeView(t);
@@ -158,7 +163,7 @@ final class Shelf extends FrameLayout {
     private void set(float v) {
         y = v;
         page.setTranslationY(-v);
-        on.at(v, Math.min(1, v / stop(1)));
+        on.at(v, Math.min(1, v / (SECOND - REST)));
     }
 
     /** 第一排底下的磨砂托盘：从糊好的壁纸上裁下正后面那一块，加上玻璃边，做成一张图。翻页时跟着走，不重画 */

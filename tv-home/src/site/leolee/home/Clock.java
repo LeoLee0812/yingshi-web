@@ -46,7 +46,7 @@ final class Clock extends View {
         x += small.measureText(d) + 26;
         UI.icon(c, getContext(), Weather.icon(getContext()), x + 16, 116, 32, p, 0xE6FFFFFF);
         x += 42;
-        String place = Store.sp(getContext()).getString("place", "");
+        String place = Store.sp(getContext()).getString(Lang.korean() ? "placeKo" : "place", "");
         c.drawText(Weather.text(getContext()) + (place.isEmpty() ? "" : "  " + place), x, 126, small);
     }
 

@@ -130,6 +130,7 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
         awake = false;
         if (over != null) over.close();
         shelf.drop();
+        if (zone != APPS) back(); // 下次回来焦点在应用上，不留在照片或胶囊上
         clock.live(false);
         bar.live(false);
         snow.run(false);
@@ -180,7 +181,7 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
                 if (back.empty()) HomeActivity.mark("壁纸");
                 back.show(got);
                 shelf.glass(got.tray);
-                bar.caption(got.place);
+                bar.caption(Lang.korean() ? null : got.place); // 地名是必应给的中文
                 center = sheet = null;
                 if (plate != null && over instanceof ThemeSheet) ((ThemeSheet) over).glass(plate);
                 if (zone == BAR) prepare();

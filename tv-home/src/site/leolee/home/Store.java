@@ -26,7 +26,7 @@ final class Store {
 
     /**
      * 电脑放过来的 files/config.json 收进设置里，收完删掉。能写：order 应用顺序、hidden 隐藏的、name.包名 改过的名字、
-     * theme 主题、festive 圣诞装饰、lamp 亮度、place/lat/lon 天气的城市。没写的不动
+     * theme 主题、festive 圣诞装饰、lamp 亮度、place/placeKo/lat/lon 天气的城市（中文名、韩文名、经纬度）。没写的不动
      */
     static void config(Context c) {
         File f = new File(c.getExternalFilesDir(null), "config.json");

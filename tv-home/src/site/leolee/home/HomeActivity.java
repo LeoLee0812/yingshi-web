@@ -11,6 +11,8 @@ public class HomeActivity extends Activity {
     static Desk desk;
     /** 桌面在不在屏幕上（上面盖着半透明的设置栏也算） */
     static boolean visible;
+    /** 桌面在最前面、正收着按键 */
+    static boolean resumed;
     /** 从哪一刻开始算「回桌面用了多久」：按键守护收到主页键时记下 */
     static long since;
     private Desk mine;
@@ -44,6 +46,8 @@ public class HomeActivity extends Activity {
     }
 
     static void mark(String what) { android.util.Log.i(UI.TAG, "回桌面：" + what + " " + (android.os.SystemClock.uptimeMillis() - since) + " 毫秒"); }
+    @Override protected void onResume() { super.onResume(); resumed = true; }
+    @Override protected void onPause() { resumed = false; super.onPause(); }
     @Override protected void onStop() { super.onStop(); visible = false; mine.sleep(); }
     @Override protected void onDestroy() { super.onDestroy(); if (desk == mine) desk = null; }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); mine.home(); }

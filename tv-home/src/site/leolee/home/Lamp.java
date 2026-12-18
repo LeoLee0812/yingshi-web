@@ -78,10 +78,10 @@ final class Lamp {
         UI.main.postDelayed(unboost, ms);
     }
 
-    /** 叫一次自动对焦：广播是系统级的，App 自己发不了，借本机 ADB 发 */
+    /** 叫一次自动对焦：广播是系统级的，普通 adb 身份也发不了（会报 Permission Denial），要用 root */
     void focus() {
         boost(14000);
-        Adb.run(ctx, "am broadcast -a fengos.intent.action.START_FOCUS -p com.fengmi.projector.imaging");
+        Adb.run(ctx, "su 0 am broadcast -a fengos.intent.action.START_FOCUS -p com.fengmi.projector.imaging");
     }
 
     // ---------- 睡眠定时 ----------
