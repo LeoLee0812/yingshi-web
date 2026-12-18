@@ -35,7 +35,7 @@ class AlbumView extends View {
     private static final long NEXT = 6000;
 
     /** album = 电脑同步来的；tg/orig = 投影仪自己从群里收到、电脑还没搬走的 */
-    private static final File HOME = new File(Environment.getExternalStorageDirectory(), "Android/data/site.leolee.clean/files");
+    private static final File HOME = new File(Environment.getExternalStorageDirectory(), "Android/data/site.leolee.home/files");
     private static final File[] DIRS = {new File(HOME, "album"), new File(HOME, "tg/orig")};
 
     private final ExecutorService pool = Executors.newSingleThreadExecutor();

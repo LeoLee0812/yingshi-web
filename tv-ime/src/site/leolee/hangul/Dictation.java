@@ -62,6 +62,7 @@ class Dictation {
     static Dictation start(Context c, String lang, Listener l) {
         Dictation d = new Dictation(c, l);
         recording = d;
+        Bridge.dictating(d.ctx, true);
         new Thread(() -> d.run(lang), "dictation").start();
         return d;
     }
@@ -96,7 +97,7 @@ class Dictation {
         }, "dictation-warm");
         warm.start();
         byte[] pcm;
-        try { pcm = record(); } finally { if (recording == this) recording = null; }
+        try { pcm = record(); } finally { if (recording == this) { recording = null; Bridge.dictating(ctx, false); } }
         if (cancelled || pcm == null) return;
         if (pcm.length == 0) { post(() -> out.onText("")); return; }
         post(out::onThinking);

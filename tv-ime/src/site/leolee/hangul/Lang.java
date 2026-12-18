@@ -14,7 +14,7 @@ import java.util.Locale;
  * 装好后要授权一次（见 README）：CHANGE_CONFIGURATION、WRITE_SECURE_SETTINGS、appops WRITE_SETTINGS
  */
 class Lang {
-    static final String HOME = "app.orchard.tv";
+    static final String HOME = "site.leolee.home";
 
     static boolean korean() { return "ko".equals(Locale.getDefault().getLanguage()); }
 
@@ -79,9 +79,9 @@ class Lang {
     }
 
     static void goHome(Context c) {
-        Intent i = c.getPackageManager().getLeanbackLaunchIntentForPackage(HOME);
-        if (i == null) i = c.getPackageManager().getLaunchIntentForPackage(HOME);
-        if (i == null) return;
-        c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        try {
+            c.startActivity(new Intent(Intent.ACTION_MAIN).setClassName(HOME, HOME + ".HomeActivity")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (RuntimeException e) { Log.w("HangulLang", "没装桌面", e); }
     }
 }

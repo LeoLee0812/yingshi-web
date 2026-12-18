@@ -33,7 +33,7 @@ import java.util.concurrent.Executors;
  * 相框、阴影、虚化都在后台线程先画好，播放时每帧只贴几张图，投影仪带得动。
  */
 class Slides extends View {
-    private static final File DIR = new File(android.os.Environment.getExternalStorageDirectory(), "Android/data/site.leolee.clean/files/album");
+    private static final File DIR = new File(android.os.Environment.getExternalStorageDirectory(), "Android/data/site.leolee.home/files/album");
     private static final long HOLD = 8000; // 每张看多久，不算换的时间
     private static final int HEART = 0, WIND = 1, DEVELOP = 2, FLIP = 3, GLOW = 4, WAYS = 5;
     private static final long[] SPAN = {3400, 2600, 4200, 1900, 3000};

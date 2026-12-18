@@ -16,7 +16,7 @@ java -Dstdout.encoding=UTF-8 -cp out/test site.leolee.hangul.EndpointerTest
 "$BT/aapt2" compile --dir res -o out/res/res.zip
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -o out/base.apk \
   --java out/gen --min-sdk-version 21 --target-sdk-version 28 out/res/res.zip
-javac --release 8 -nowarn -classpath "$JAR" -d out/classes $(find src ../tv-shared/src out/gen -name '*.java') 2>&1 | grep -v 'bootstrap\|release 8\|^warning\|^[0-9] warning' || true
+javac --release 8 -nowarn -classpath "$JAR" -d out/classes $(find src out/gen -name '*.java') 2>&1 | grep -v 'bootstrap\|release 8\|^warning\|^[0-9] warning' || true
 "$BT/d8" --min-api 21 --lib "$JAR" --output out/dex $(find out/classes -name '*.class')
 cp out/base.apk out/unsigned.apk
 (cd out/dex && zip -q -j ../unsigned.apk classes.dex)

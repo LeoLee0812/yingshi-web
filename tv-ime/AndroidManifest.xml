@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 投影仪用的韩语键盘 + 语言切换 + 按键守护；桌面图标打开的是韩语 / 中文选择 -->
+<!-- 投影仪用的韩语键盘 + 语音输入 + 语言切换；桌面图标打开的是韩语 / 中文选择。按键守护在 tv-home -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="site.leolee.hangul"
-    android:versionCode="23"
-    android:versionName="1.20">
+    android:versionCode="24"
+    android:versionName="2.0">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
     <!-- 切换输入法和系统语言要用，装好后用 adb 授权一次 -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
@@ -12,8 +12,6 @@
     <!-- 语音输入：录遥控器麦克风，只发给局域网里自己的电脑识别 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- 桌面上选照片放大：读 tv-clean 目录里的贴图和大图 -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -27,16 +25,6 @@
                 <action android:name="android.view.InputMethod" />
             </intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />
-        </service>
-        <service
-            android:name=".KeyGuard"
-            android:label="@string/guard"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/guard" />
         </service>
         <service
             android:name=".VoiceService"
@@ -61,8 +49,8 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- 影视来问桌面用哪套主题，只给一个数字 -->
-        <provider android:name=".ThemeProvider" android:authorities="site.leolee.hangul.theme" android:exported="true" />
+        <!-- 桌面的按键守护来叫：切输入法、语音键 -->
+        <provider android:name=".Bridge" android:authorities="site.leolee.hangul.bridge" android:exported="true" />
     </application>
     <instrumentation android:name=".SelfTest" android:targetPackage="site.leolee.hangul" />
 </manifest>

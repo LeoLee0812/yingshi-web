@@ -15,7 +15,7 @@ import android.view.WindowManager;
 import android.widget.Toast;
 
 /** 我们的相册：照片墙，确认键放大，放大后每 6 秒自动换下一张。照片全在投影仪本机，自己不联网。
- * 看大图时按「下」能删，删的活交给 tv-clean（它管着本机照片和云端） */
+ * 看大图时按「下」能删，删的活交给桌面 tv-home（它管着本机照片和云端） */
 public class AlbumActivity extends Activity {
     private AlbumView view;
     private final java.util.List<ServiceConnection> links = new java.util.ArrayList<>();
@@ -27,7 +27,7 @@ public class AlbumActivity extends Activity {
         };
         links.add(c); // 留到退出相册再松手，让它有时间删完云端的；没删完它下次也会补
         boolean ok = false;
-        try { ok = bindService(new Intent("delete:" + name).setClassName("site.leolee.clean", "site.leolee.clean.StickerService$Delete"), c, BIND_AUTO_CREATE); }
+        try { ok = bindService(new Intent("delete:" + name).setClassName("site.leolee.home", "site.leolee.home.PhotoService"), c, BIND_AUTO_CREATE); }
         catch (SecurityException e) { Log.w("YJAlbum", "没有删除权限", e); }
         if (!ok) Toast.makeText(this, R.string.failed, Toast.LENGTH_SHORT).show();
         return ok;

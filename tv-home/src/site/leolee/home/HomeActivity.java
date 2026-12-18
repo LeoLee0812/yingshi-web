@@ -1,0 +1,63 @@
+package site.leolee.home;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.os.Bundle;
+import android.view.KeyEvent;
+
+/** 桌面页面，只管生命周期；东西都在 Desk 里 */
+public class HomeActivity extends Activity {
+    static Desk desk;
+    /** 桌面在不在屏幕上（上面盖着半透明的设置栏也算） */
+    static boolean visible;
+    /** 从哪一刻开始算「回桌面用了多久」：按键守护收到主页键时记下 */
+    static long since;
+    private Desk mine;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        UI.init(this);
+        getWindow().setBackgroundDrawable(null); // 壁纸自己会铺满，省一层
+        fill();
+    }
+
+    private void fill() {
+        mine = desk = new Desk(this);
+        setContentView(mine);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        if (android.os.SystemClock.uptimeMillis() - since > 3000) since = android.os.SystemClock.uptimeMillis();
+        mine.wake();
+        mine.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                mine.getViewTreeObserver().removeOnPreDrawListener(this);
+                mark("第一帧");
+                return true;
+            }
+        });
+    }
+
+    static void mark(String what) { android.util.Log.i(UI.TAG, "回桌面：" + what + " " + (android.os.SystemClock.uptimeMillis() - since) + " 毫秒"); }
+    @Override protected void onStop() { super.onStop(); visible = false; mine.sleep(); }
+    @Override protected void onDestroy() { super.onDestroy(); if (desk == mine) desk = null; }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); mine.home(); }
+
+    /** 换了系统语言：整个重摆一遍 */
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (visible) mine.sleep();
+        fill();
+        if (visible) mine.wake();
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) { return mine.remote.key(e) || super.dispatchKeyEvent(e); }
+
+    @Override public void onBackPressed() { } // 桌面没有上一页
+}

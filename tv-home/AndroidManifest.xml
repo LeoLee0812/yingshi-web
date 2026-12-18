@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 我们自己的投影仪桌面：应用、照片墙、壁纸、主题、控制中心，加上整机的按键守护。全部在一个进程里 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="site.leolee.home"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <!-- 目标版本写 27：安卓 9 对 28 以上的 App 收紧了隐藏接口，UI.vram() 要用 -->
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="27" />
+    <!-- 必应壁纸、天气、云端相册，还有连本机 adbd（127.0.0.1:5555） -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- 安卓 9 要定位权限才肯告诉 Wi-Fi 叫什么 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 控制中心里显示连着哪个蓝牙音箱 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <permission android:name="site.leolee.home.DELETE" android:protectionLevel="signature" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <application android:usesCleartextTraffic="true" android:label="@string/app_name" android:icon="@drawable/ic_heart">
+        <activity
+            android:name=".HomeActivity"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:stateNotNeeded="true"
+            android:resumeWhilePausing="true"
+            android:screenOrientation="landscape"
+            android:configChanges="locale|layoutDirection|keyboard|keyboardHidden|navigation|uiMode|orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale"
+            android:theme="@style/Home"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".Keys"
+            android:label="@string/keys"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/keys" />
+        </service>
+        <!-- 相册里删照片，只有同一个签名的 App 能叫 -->
+        <service android:name=".PhotoService" android:exported="true" android:permission="site.leolee.home.DELETE" />
+        <!-- 影视、相册来问现在是哪套主题；后一个是它们原来认的地址，留着就不用改它们 -->
+        <provider android:name=".ThemeProvider" android:authorities="site.leolee.home.theme;site.leolee.hangul.theme" android:exported="true" />
+    </application>
+</manifest>

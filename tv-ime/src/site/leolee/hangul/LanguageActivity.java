@@ -28,8 +28,6 @@ public class LanguageActivity extends Activity {
         row.setClipChildren(false); // 选中的卡片会放大一点，别被裁掉边
         page.setClipChildren(false);
         page.addView(row);
-        // 圣诞季多一个开关：桌面的飘雪、彩灯和音乐
-        if (Theme.christmas()) festive(page);
         setContentView(page);
         (Lang.korean() ? ko : zh).requestFocus();
     }
@@ -55,31 +53,6 @@ public class LanguageActivity extends Activity {
         lp.setMargins((int) (w * 0.025f), 0, (int) (w * 0.025f), 0);
         row.addView(t, lp);
         return t;
-    }
-
-    private void festive(LinearLayout page) {
-        int w = getResources().getDisplayMetrics().widthPixels;
-        TextView t = new TextView(this);
-        Runnable label = () -> {
-            boolean on = Festive.enabled(this);
-            t.setText(Lang.korean() ? "크리스마스 장식 " + (on ? "켜짐" : "꺼짐") : "圣诞装饰 " + (on ? "开" : "关"));
-        };
-        label.run();
-        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.018f);
-        t.setGravity(Gravity.CENTER);
-        t.setFocusable(true);
-        t.setFocusableInTouchMode(true);
-        int[][] st = {{android.R.attr.state_focused}, {}};
-        t.setTextColor(new ColorStateList(st, new int[]{Color.WHITE, INK}));
-        StateListDrawable bg = new StateListDrawable();
-        bg.addState(st[0], round(Color.parseColor("#C8323C"), w));
-        bg.addState(st[1], round(CARD, w));
-        t.setBackground(bg);
-        t.setPadding((int) (w * 0.025f), (int) (w * 0.01f), (int) (w * 0.025f), (int) (w * 0.01f));
-        t.setOnClickListener(v -> { Festive.enable(this, !Festive.enabled(this)); label.run(); });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.topMargin = (int) (w * 0.04f);
-        page.addView(t, lp);
     }
 
     private static GradientDrawable round(int color, int w) {

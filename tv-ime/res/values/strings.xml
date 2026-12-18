@@ -2,5 +2,4 @@
 <resources>
     <string name="app_name">한국어 키보드</string>
     <string name="lang">언어 · 语言</string>
-    <string name="guard">主页键和语音键守护</string>
 </resources>
