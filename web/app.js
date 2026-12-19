@@ -390,6 +390,7 @@ async function watch(params) {
     const src = `/m3u8?u=${encodeURIComponent(url)}`;
     hls?.destroy();
     hls = null;
+    P.clock = null;
     clearTimeout(P.stallTimer);
     // 25 秒还没开始播就当这条线路不行
     P.stallTimer = setTimeout(() => { if (video.readyState < 3) fallback(); }, 25000);
@@ -400,6 +401,16 @@ async function watch(params) {
         ? { maxBufferLength: 20, maxMaxBufferLength: 30, maxBufferSize: 20 * 1000 * 1000, backBufferLength: 10, fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 }
         : { maxBufferLength: 45, backBufferLength: 90, fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 });
       P.hls = hls;
+      // 片源每隔几十秒有一个断点，连续播放时播放器每过一个断点就把后面的画面往后挪一点点，十几分钟能差一秒。
+      // 字幕是按分片表的时间做的，所以记下每个分片原来的起点，播放器挪了多少，字幕就跟着挪多少
+      P.clock = null;
+      hls.on(window.Hls.Events.LEVEL_LOADED, (_, d) => {
+        let at0 = 0;
+        P.clock = { details: d.details, base: d.details.fragments.map((f) => { const s = at0; at0 += f.duration; return s; }) };
+      });
+      hls.on(window.Hls.Events.LEVEL_PTS_UPDATED, (_, d) => {
+        if (P.clock && d.details.fragments.length === P.clock.base.length) { P.clock.details = d.details; subs.retime(); }
+      });
       hls.on(window.Hls.Events.ERROR, (_, d) => {
         if (!d.fatal) return;
         if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && !mediaRecovered) { mediaRecovered = true; hls.recoverMediaError(); return; }
@@ -535,9 +546,32 @@ async function watch(params) {
     let ai = null;
     let seekTimer = 0;
 
+    // 分片表上的第 x 秒，在播放器里实际是第几秒
+    function playAt(x) {
+      const k = P.clock;
+      if (!k || !k.base.length) return x;
+      let lo = 0;
+      let hi = k.base.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (k.base[mid] <= x) lo = mid; else hi = mid - 1; }
+      const d = k.details.fragments[lo].start - k.base[lo];
+      return Number.isFinite(d) ? x + d : x;
+    }
+    // 开始和结束用同一个偏移，跨断点的句子长度不变
+    const timeOf = (c) => {
+      const s = playAt(c.start / 1000) + offset / 1000;
+      return [s, s + (c.end - c.start) / 1000];
+    };
+    function retime() {
+      for (const c of cues) {
+        if (!c.q) continue;
+        const [s, e2] = timeOf(c);
+        if (e2 <= 0 || Math.abs(c.q.startTime - Math.max(0, s)) < 0.04) continue;
+        c.q.startTime = Math.max(0, s);
+        c.q.endTime = e2;
+      }
+    }
     const mkCue = (c) => {
-      const s = (c.start + offset) / 1000;
-      const e2 = (c.end + offset) / 1000;
+      const [s, e2] = timeOf(c);
       if (e2 <= 0) return null;
       const cue = new VTTCue(Math.max(0, s), e2, c.text);
       cue.line = pos === 'up' ? -3 : -1;
@@ -767,6 +801,7 @@ async function watch(params) {
       if (act === 'pos') { pos = pos === 'up' ? 'down' : 'up'; store.set('ys.subpos', pos); draw(); if (!ai || ai.done) ui('on'); }
     });
     return {
+      retime,
       episode() {
         clearInterval(P.subPoll);
         seq++;
