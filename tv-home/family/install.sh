@@ -87,7 +87,7 @@ if S "pm path site.leolee.home" | grep -q package: && [ "${FORCE:-}" != 1 ]; the
 [ "$MODEL" = spiderman ] || note "型号跟试装时用的那台（spiderman）不一样，有的步骤可能不灵，照样往下走"
 [ "$FW" = 3.0.3.1240 ] || note "系统版本跟试装时用的那台（3.0.3.1240）不一样，多留意后面打 ✗ 的"
 ROOT=0; [ "${NOROOT:-}" != 1 ] && S "su 0 id" | grep -q 'uid=0' && ROOT=1
-[ $ROOT = 1 ] || note "这台的系统是正式版，没有 root。调亮度和自动对焦改成去左边设置栏里弄，别的都一样"
+[ $ROOT = 1 ] || note "这台的系统是正式版，没有 root。亮度只有标准和省电两档，对焦走系统自己的页面，别的都一样"
 
 # ---------------------------------------------------------------- 二、装应用
 step "2 装应用（一共 190 MB，要两三分钟）"
@@ -107,6 +107,9 @@ put YouTube org.smarttube.stable 包/YouTube.apk
 put 网易云音乐 com.netease.cloudmusic.tv 包/网易云音乐.apk
 put Spotify com.spotify.tv.android 包/Spotify/*.apk
 put VPN com.follow.clash 包/VPN.apk
+put 影视 com.fongmi.android.tv 包/影视.apk # 片源已经烧在包里，装上就有
+# 乐播是系统自带的，版本老，用官网的电视版盖上去（签名一样）
+if [ -e 包/乐播投屏.apk ]; then D install -r 包/乐播投屏.apk 2>&1 | grep -q Success && ok "乐播投屏（升到新版）" || note "乐播投屏没升成，用系统自带的老版，不碍事"; fi
 
 # ---------------------------------------------------------------- 三、桌面
 step "3 换桌面"
@@ -153,6 +156,7 @@ done
 echo "$OLD" | grep -q tvfengmi && note "原来的桌面就是「奇异果」，一起停用了。还想看爱奇艺，从沙发管家里装一个「银河奇异果」"
 S "settings put secure screensaver_enabled 1; settings put secure screensaver_components $P/site.leolee.home.SceneDream; settings put system screen_off_timeout 300000"
 S "settings put system fm_boot_source_enable false" # 开机别直接跳到 HDMI
+S "settings put global fm_system_ai_auto_keystone 0" # 开机别自动校正，会清掉手动调好的四角
 # 原厂的开机对焦会在每次回桌面时误触发，改由桌面开机后对一次。没有 root 时桌面叫不动对焦，就留着原厂的
 [ $ROOT = 1 ] && S "settings put global fm_system_ai_auto_focus 0; settings put system fm_system_ai_auto_focus 0"
 ok "桌面换好了"

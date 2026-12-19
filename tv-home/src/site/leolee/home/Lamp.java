@@ -7,7 +7,7 @@ import android.util.Log;
  * 投影仪的灯和睡眠定时。系统设置里的「亮度」只改画面明暗，真正的灯在 /sys/class/projector/misc/bl_value（出厂 85），
  * 只有 root 能写，所以借本机 ADB。这里一律用 0 到 100，100 就是出厂亮度，0 是熄灯听歌。
  * 断电重开会回到出厂值，开机时把上次的补上。睡眠定时到点前最后一分钟灯慢慢暗下去，然后进待机。
- * 新一点的固件拿不到 root：灯和自动对焦都叫不动，界面上改成带人去系统设置里弄。
+ * 新一点的固件拿不到 root：灯走 Beam，只有标准和省电两档；自动对焦改成打开系统的对焦页。
  */
 final class Lamp {
     private static final int FACTORY = 85;
@@ -15,7 +15,8 @@ final class Lamp {
     private static Lamp one;
     private final Context ctx;
     private int level;
-    private boolean boosted, root;
+    private static final int SAVING = 60; // 省电档：灯 50，约等于出厂亮度的六成
+    private boolean boosted, root, beam;
     Runnable watch; // 控制中心开着时，数字变了叫它重画
 
     static Lamp get(Context c) { return one != null ? one : (one = new Lamp(c.getApplicationContext())); }
@@ -24,13 +25,24 @@ final class Lamp {
 
     boolean root() { return root; }
 
+    /** 没有 root，但还能在标准和省电两档之间换 */
+    boolean twoStep() { return !root && beam; }
+
     /** 问一声有没有 root。连不上 ADB 时说明不了什么，保持原来的判断 */
     void probe() {
         Adb.run(ctx, "su 0 id", 10, got -> {
             if (got == null) return;
             root = got.contains("uid=0") && !Store.sp(ctx).getBoolean("noroot", false); // noroot：在有 root 的机器上假装没有，测试用
             Store.sp(ctx).edit().putBoolean("root", root).apply();
-            if (!root) { level = 100; Log.i(UI.TAG, "这台拿不到 root，调灯和自动对焦交给系统设置"); }
+            if (!root) new Thread(() -> {
+                int now = Beam.get(ctx);
+                UI.main.post(() -> {
+                    beam = now > 0;
+                    Log.i(UI.TAG, "这台拿不到 root，灯" + (beam ? "分两档调，现在 " + now : "也调不了"));
+                    if (beam) restore(); else level = 100;
+                    changed();
+                });
+            }).start();
         });
     }
 
@@ -41,10 +53,12 @@ final class Lamp {
     /** 开机后灯会回到出厂亮度，把上次调的补上；没调过就不管 */
     void restore() {
         level = Store.sp(ctx).getInt("lamp", 100);
-        if (level != 100) set(level);
+        if (twoStep()) { lit = 0; set(level < 80 ? SAVING : 100); } // 这一档系统会存住，睡眠定时压暗过的要亮回来
+        else if (level != 100) set(level);
     }
 
     void step(int d) {
+        if (twoStep()) { set(d < 0 ? SAVING : 100); return; }
         int i = 0;
         while (i < STEPS.length - 1 && STEPS[i] < level) i++;
         set(STEPS[Math.max(0, Math.min(STEPS.length - 1, i + d))]);
@@ -61,12 +75,24 @@ final class Lamp {
     void wake() { set(Store.sp(ctx).getInt("lamp", 100)); }
 
     private int wanted = -1;
+    private volatile int lit; // lit：两档的机器上，灯现在在哪一档
 
     private void push(int n) {
+        if (twoStep()) { beam(n < 80 ? Beam.ECO : Beam.FULL); return; }
         if (!root) return;
         boolean idle = wanted < 0;
         wanted = n;
         if (idle) write();
+    }
+
+    private void beam(int mode) {
+        if (mode == lit) return;
+        lit = mode;
+        new Thread(() -> {
+            synchronized (Beam.class) {
+                if (mode == lit) Log.i(UI.TAG, "灯 → " + (mode == Beam.ECO ? "省电" : "标准") + (Beam.set(ctx, mode) ? "" : "，没调成"));
+            }
+        }).start();
     }
 
     /** 连着调时只写最后那一档，不排长队 */

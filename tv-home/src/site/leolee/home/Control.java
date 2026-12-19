@@ -86,7 +86,7 @@ final class Control extends Panel {
         else if (row == 2) {
             int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), v = am.getStreamVolume(AudioManager.STREAM_MUSIC), d = h > 900 ? 2 : 1;
             am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(0, Math.min(max, v + (left ? -d : d))), 0);
-        } else if (row == 3) { if (lamp.root()) lamp.step(left ? -1 : 1); }
+        } else if (row == 3) { if (lamp.root() || lamp.twoStep()) lamp.step(left ? -1 : 1); }
         else if (left || right) wheel(right ? 1 : -1, h > 0);
         redraw();
     }
@@ -118,7 +118,8 @@ final class Control extends Panel {
         if (row == 2) {
             boolean mute = am.isStreamMute(AudioManager.STREAM_MUSIC);
             am.adjustStreamVolume(AudioManager.STREAM_MUSIC, mute ? AudioManager.ADJUST_UNMUTE : AudioManager.ADJUST_MUTE, 0);
-        } else if (row == 3 && !lamp.root()) open(side());
+        } else if (row == 3 && lamp.twoStep()) lamp.step(lamp.level() < 80 ? 1 : -1);
+        else if (row == 3 && !lamp.root()) open(side());
         else if (row == 3) { if (lamp.dark()) lamp.wake(); else lamp.set(0); }
         else if (row == 4) { if (pick >= 0) { UI.main.removeCallbacks(start); start.run(); } else if (lamp.left() > 0) lamp.sleepIn(0); }
         else switch (SHOWN[row * COLS + col]) {
@@ -127,7 +128,7 @@ final class Control extends Panel {
             case SETTINGS: open(side()); break;
             case CLEAN: close(); Clean.run(c); break;
             case FOCUS:
-                if (!lamp.root()) { open(side()); Hud.say(c, R.drawable.ic_focus, Lang.t("在左边选「自动对焦」", "왼쪽에서 ‘자동 초점’을 선택하세요"), 5000); break; }
+                if (!lamp.root()) { open(focus()); break; }
                 close(); Hud.say(c, R.drawable.ic_focus, Lang.t("正在对焦…", "초점 맞추는 중…"), 4000); lamp.focus(); break;
             case DREAM: host.leave(() -> dream(c)); break;
             case LANG: open(new Intent().setClassName("site.leolee.hangul", "site.leolee.hangul.LanguageActivity")); break;
@@ -136,6 +137,9 @@ final class Control extends Panel {
         }
         redraw();
     }
+
+    /** 峰米自己的对焦页，打开就自动对一次。没有 root 时用它 */
+    static Intent focus() { return new Intent("com.fengmi.projector.imaging.action.START_FOCUS").setPackage("com.fengmi.projector.imaging"); }
 
     /** 峰米自己的侧边设置栏：画面、声音、校正都在里面 */
     static Intent side() { return new Intent().setClassName("cn.formovie.fengos.settings", "cn.formovie.fengos.settings.ui.activity.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION); }
@@ -263,6 +267,11 @@ final class Control extends Panel {
     }
 
     private void bright(Canvas c, float y) {
+        if (lamp.twoStep()) {
+            boolean eco = lamp.level() < 80;
+            bar(c, y, row == 3, eco ? 0.5f : 1, eco ? R.drawable.ic_sun_dim : R.drawable.ic_sun, Lang.t("亮度", "밝기"), eco ? Lang.t("省电", "절전") : Lang.t("标准", "표준"), 0xFFFFD37A);
+            return;
+        }
         if (!lamp.root()) { bar(c, y, row == 3, 0, R.drawable.ic_sun, Lang.t("亮度", "밝기"), Lang.t("在设置 · 图像里调", "설정 · 화면에서"), 0xFFFFD37A); return; }
         int v = lamp.level();
         bar(c, y, row == 3, v / 100f, v == 0 ? R.drawable.ic_moon : v < 50 ? R.drawable.ic_sun_dim : R.drawable.ic_sun, Lang.t("亮度", "밝기"), v == 0 ? Lang.t("熄灯", "끄기") : v + "%", 0xFFFFD37A);

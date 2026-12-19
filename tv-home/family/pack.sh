@@ -11,6 +11,7 @@ mkdir -p "$OUT/包/Spotify" "$OUT/素材/covers" "$OUT/素材/daily"
 cp tv-home/out-family/family.apk "$OUT/包/桌面.apk"; cp tv-door/out/door.apk "$OUT/包/安装助手.apk"
 one() { [ -e "$OUT/包/$2.apk" ] && return; local p; p=$(sh "pm path $1" | sed 's/package://' | head -1); "${D[@]}" pull "$p" "$OUT/包/$2.apk" </dev/null >/dev/null; }
 one com.xiaodianshi.tv.yst 云视听小电视; one org.smarttube.stable YouTube; one com.netease.cloudmusic.tv 网易云音乐; one com.follow.clash VPN
+# 影视（改过默认片源的包）和乐播投屏（官网电视版）是手工放进 包/ 的，这里不取
 # Spotify 是拆开的几个包，只带中英文
 sh "pm path com.spotify.tv.android" | sed 's/package://' | grep -v config.ko | while read -r p; do [ -e "$OUT/包/Spotify/$(basename "$p")" ] || "${D[@]}" pull "$p" "$OUT/包/Spotify/$(basename "$p")" </dev/null >/dev/null; done
 # VPN 的订阅和选好的线路，装过去直接能用。里面有订阅地址，别发给别人
@@ -25,7 +26,7 @@ if [ ! -e "$OUT/包/VPN配置.ab" ]; then
 fi
 # 电脑连投影仪用的调试钥匙，单独一把，桌面也用它
 [ -e "$OUT/包/钥匙/.android/adbkey" ] || { mkdir -p "$OUT/包/钥匙/.android"; adb keygen "$OUT/包/钥匙/.android/adbkey"; chmod 600 "$OUT/包/钥匙/.android/adbkey"; }
-for p in com.gitvdemo.video com.hpplay.happyplay.aw com.ktcp.video com.netease.cloudmusic.tv com.shafa.market com.spotify.tv.android com.tencent.qqmusictv com.xiaodianshi.tv.yst org.smarttube.stable; do
+for p in com.fongmi.android.tv com.gitvdemo.video com.hpplay.happyplay.aw com.ktcp.video com.netease.cloudmusic.tv com.shafa.market com.spotify.tv.android com.tencent.qqmusictv com.xiaodianshi.tv.yst org.smarttube.stable; do
   [ -e ".cache/home/covers/$p.png" ] && cp ".cache/home/covers/$p.png" "$OUT/素材/covers/"
 done
 # 先带最近几天的必应壁纸，头一次没联网也有图看
