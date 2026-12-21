@@ -8,13 +8,13 @@ import android.view.KeyEvent;
 
 /** 桌面页面，只管生命周期；东西都在 Desk 里 */
 public class HomeActivity extends Activity {
-    static Desk desk;
+    static volatile Desk desk;
     /** 桌面在不在屏幕上（上面盖着半透明的设置栏也算） */
-    static boolean visible;
+    static volatile boolean visible;
     /** 桌面在最前面、正收着按键 */
-    static boolean resumed;
+    static volatile boolean resumed;
     /** 从哪一刻开始算「回桌面用了多久」：按键守护收到主页键时记下 */
-    static long since;
+    static volatile long since;
     private Desk mine;
     private boolean korean;
 

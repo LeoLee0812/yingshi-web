@@ -25,11 +25,16 @@ final class Remote {
 
     void reset() { down = 0; }
 
+    /** 归桌面管的键：方向、确认、返回 */
+    static boolean mine(int k) {
+        return UI.ok(k) || k >= KeyEvent.KEYCODE_DPAD_UP && k <= KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE;
+    }
+
     /** 返回 false 表示这个键不归桌面管（音量、电源这些） */
     boolean key(KeyEvent e) {
         int k = e.getKeyCode();
         boolean ok = UI.ok(k), arrow = k >= KeyEvent.KEYCODE_DPAD_UP && k <= KeyEvent.KEYCODE_DPAD_RIGHT;
-        if (!ok && !arrow && k != KeyEvent.KEYCODE_BACK && k != KeyEvent.KEYCODE_ESCAPE) return false;
+        if (!mine(k)) return false;
         long now = e.getEventTime(), held = now - e.getDownTime();
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() == 0) {

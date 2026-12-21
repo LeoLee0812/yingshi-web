@@ -9,6 +9,9 @@ import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.os.Process;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -22,7 +25,9 @@ import java.util.concurrent.TimeUnit;
  * - 「全部应用」键：切换韩语键盘和中文输入法，连按两下清内存
  * - 语音键：正在打韩语或有 App 在听写时交给键盘 App，按住说话、松开出字
  * - 熄灯听歌时按任意键先亮回来
- * 另外：开机后把桌面叫出来、问一次语言、对一次焦、补上亮度；到点启动屏保；比心和新照片的弹窗。
+ * 按键在单独的线程上应声，界面再卡也不耽误：系统只等 500 毫秒，超时就把键又交给固件，
+ * 主页键会闪出空壳桌面，「全部应用」键连按会被固件当成长按，而它长按就是自动对焦。
+ * 另外：开机后把桌面叫出来、问一次语言、对一次焦、灯开到最亮；到点启动屏保；比心和新照片的弹窗。
  * 桌面自己的方向键不归它管，原样放过去。
  */
 public class Keys extends AccessibilityService implements Sheet.Host {
@@ -36,14 +41,15 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         @Override public void hold() { }
         @Override public void back() { if (over != null) over.back(); }
     });
-    private Sheet over; // 浮在别的 App 上的控制中心
-    private Lamp lamp;
+    private volatile Sheet over; // 浮在别的 App 上的控制中心
+    private volatile Lamp lamp;
     private Sweet sweet;
     private Pulse pulse;
-    private boolean dreaming, ask, homeFired;
+    private boolean dreaming, ask;
+    private volatile boolean homeFired;
     private String front = "";
-    private long lastApps;
-    private int eaten; // 这个键按下时被我们用掉了，松开也要一起拦
+    private volatile long lastApps;
+    private int eaten; // 只在按键线程上用。 这个键按下时被我们用掉了，松开也要一起拦
 
     private final BroadcastReceiver events = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -63,14 +69,39 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         }
     };
 
+    private HandlerThread ears;
+    private volatile boolean connected;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        ears = new HandlerThread("home-keys", Process.THREAD_PRIORITY_URGENT_DISPLAY);
+        ears.start();
+    }
+
+    /** 系统绑定无障碍服务时问这里要线程，按键和事件以后都送到那上面。只在绑定那一下给按键线程，之后照旧 */
+    @Override
+    public Looper getMainLooper() { return ears != null && !connected ? ears.getLooper() : super.getMainLooper(); }
+
     @Override
     protected void onServiceConnected() {
+        connected = true;
+        Log.i(UI.TAG, "按键线程：" + Thread.currentThread().getName());
+        UI.main.post(this::begin);
+    }
+
+    private void begin() {
+        if (ears == null) return; // 刚绑上就被解绑了
         live = this;
         UI.init(this);
         Store.config(this);
         lamp = Lamp.get(this);
+        // 系统每次真正开机都会把 BOOT_COUNT 加一，靠它区分「刚开机」和「服务被系统重启」
+        int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), seen = Store.sp(this).getInt("boot", -1);
+        Store.sp(this).edit().putInt("boot", boot).apply();
+        boolean fresh = seen != -1 && seen != boot;
         lamp.probe();
-        lamp.restore();
+        if (!fresh) lamp.restore();
         lamp.resume(); // 睡眠定时没走完的接着倒数
         sweet = new Sweet(this);
         pulse = new Pulse(this, new Pulse.Sink() {
@@ -87,10 +118,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         registerReceiver(events, f);
         Log.i(UI.TAG, "按键守护挂上了");
         if (!Edition.FAMILY) korean("su 0 sh /data/local/ko/apply.sh 2>&1");
-        // 系统每次真正开机都会把 BOOT_COUNT 加一，靠它区分「刚开机」和「服务被系统重启」
-        int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), seen = Store.sp(this).getInt("boot", -1);
-        Store.sp(this).edit().putInt("boot", boot).apply();
-        if (seen != -1 && seen != boot) {
+        if (fresh) {
             goHome();
             sweep(30000); // 系统开机时一定会先摆出空壳桌面
             // 系统自带的开机对焦关掉了（它每次「回主页」都会误对焦一次），开机后由这里自己对一次
@@ -102,7 +130,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
 
     private void booted() {
         if (!Edition.FAMILY) { ask = true; UI.main.postDelayed(language, 2500); }
-        if (lamp != null) lamp.restore();
+        if (lamp != null) lamp.full();
     }
 
     /** 每次开机问一次韩语还是中文。等桌面先出来再弹，免得被它盖住 */
@@ -135,7 +163,12 @@ public class Keys extends AccessibilityService implements Sheet.Host {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
-        String pkg = String.valueOf(e.getPackageName()), cls = String.valueOf(e.getClassName());
+        String pkg = String.valueOf(e.getPackageName()), cls = String.valueOf(e.getClassName()); // 事件一返回就被回收，先抄下来
+        UI.main.post(() -> window(pkg, cls));
+    }
+
+    private void window(String pkg, String cls) {
+        if (live != this) return;
         if (IMAGING.equals(pkg) && lamp != null) lamp.boost(12000); // 对焦、梯形校正的画面出来了：灯先开到最亮，镜头才看得清
         if (HUSK.equals(cls)) {
             goHome();
@@ -216,6 +249,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
 
     // ---------- 按键 ----------
 
+    /** 在按键线程上跑：这里只决定拦不拦，动界面的活一律 post 到主线程 */
     @Override
     protected boolean onKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
@@ -243,8 +277,12 @@ public class Keys extends AccessibilityService implements Sheet.Host {
             if (!down) { eaten = 0; if (k == KeyEvent.KEYCODE_VOICE_ASSIST) voice("up"); }
             return true;
         }
-        if (first && lamp != null && lamp.dark() && over == null && !onPanel()) { lamp.wake(); eaten = k; return true; } // 熄着灯，先亮起来
-        if (over != null && remote.key(e)) return true;
+        if (first && lamp != null && lamp.dark() && over == null && !onPanel()) { UI.main.post(lamp::wake); eaten = k; return true; } // 熄着灯，先亮起来
+        if (over != null && Remote.mine(k)) {
+            KeyEvent copy = new KeyEvent(e);
+            UI.main.post(() -> { if (over != null) remote.key(copy); });
+            return true;
+        }
         if (k == KeyEvent.KEYCODE_VOICE_ASSIST && first && voice("down")) { eaten = k; return true; }
         return false;
     }
@@ -281,6 +319,8 @@ public class Keys extends AccessibilityService implements Sheet.Host {
     @Override
     public void onDestroy() {
         live = null;
+        ears.quitSafely();
+        ears = null;
         UI.main.removeCallbacks(longHome);
         UI.main.removeCallbacks(language);
         UI.main.removeCallbacks(husk);

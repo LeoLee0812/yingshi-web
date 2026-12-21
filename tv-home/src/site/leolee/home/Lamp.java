@@ -6,7 +6,7 @@ import android.util.Log;
 /**
  * 投影仪的灯和睡眠定时。系统设置里的「亮度」只改画面明暗，真正的灯在 /sys/class/projector/misc/bl_value（出厂 85），
  * 只有 root 能写，所以借本机 ADB。这里一律用 0 到 100，100 就是出厂亮度，0 是熄灯听歌。
- * 断电重开会回到出厂值，开机时把上次的补上。睡眠定时到点前最后一分钟灯慢慢暗下去，然后进待机。
+ * 每次开机都是最亮：头天晚上睡前调暗的，不带到第二天。睡眠定时到点前最后一分钟灯慢慢暗下去，然后进待机。
  * 新一点的固件拿不到 root：灯走 Beam，只有标准和省电两档；自动对焦改成打开系统的对焦页。
  */
 final class Lamp {
@@ -14,7 +14,7 @@ final class Lamp {
     static final int[] STEPS = {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
     private static Lamp one;
     private final Context ctx;
-    private int level;
+    private volatile int level; // 按键线程也要看它是不是熄着
     private static final int SAVING = 60; // 省电档：灯 50，约等于出厂亮度的六成
     private boolean boosted, root, beam;
     Runnable watch; // 控制中心开着时，数字变了叫它重画
@@ -50,7 +50,10 @@ final class Lamp {
 
     boolean dark() { return level == 0; }
 
-    /** 开机后灯会回到出厂亮度，把上次调的补上；没调过就不管 */
+    /** 开机：从最亮开始，头天调暗的作废 */
+    void full() { set(100); }
+
+    /** 只是桌面自己重启（装新版、被系统收掉）：接着用刚才的亮度 */
     void restore() {
         level = Store.sp(ctx).getInt("lamp", 100);
         if (twoStep()) { lit = 0; set(level < 80 ? SAVING : 100); } // 这一档系统会存住，睡眠定时压暗过的要亮回来
@@ -163,7 +166,7 @@ final class Lamp {
         }
         if (left < 60000) {
             int keep = Store.sp(ctx).getInt("lamp", 100), dim = Math.max(1, Math.round(keep * left / 60000f));
-            if (level > 0 && dim < level) { level = dim; push(dim); } // 熄着灯就不管；不记进设置，开机还是原来的亮度
+            if (level > 0 && dim < level) { level = dim; push(dim); } // 熄着灯就不管；不记进设置
         }
         changed();
         UI.main.postDelayed(tick, watch != null ? 1000 : left < 60000 ? 3000 : Math.min(left - 59000, 60000));
