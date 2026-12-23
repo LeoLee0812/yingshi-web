@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ROOT } from './cache.js';
 
 const ENTRY = path.join(ROOT, 'web/app.js');
-const DEPS = [ENTRY, path.join(ROOT, 'web/i18n.js')];
+const DEPS = [ENTRY, path.join(ROOT, 'web/i18n.js'), path.join(ROOT, 'web/player.js')];
 let cached = null;
 
 export async function buildLegacy() {

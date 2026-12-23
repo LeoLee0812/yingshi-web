@@ -31,7 +31,7 @@ const isPrivate = (ip) => PRIVATE_IP.test(String(ip || '').replace(/^::ffff:/, '
 
 const FILES = {
   '/': 'web/index.html', '/ko': 'web/index.html', '/index.html': 'web/index.html',
-  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/style.css': 'web/style.css', '/tv.css': 'web/tv.css', '/remote': 'web/remote.html', '/start': 'web/start.html', '/favicon.svg': 'web/favicon.svg',
+  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/player.js': 'web/player.js', '/style.css': 'web/style.css', '/tv.css': 'web/tv.css', '/remote': 'web/remote.html', '/start': 'web/start.html', '/favicon.svg': 'web/favicon.svg',
   '/vendor/hls.min.js': 'node_modules/hls.js/dist/hls.min.js',
 };
 const DIRS = {

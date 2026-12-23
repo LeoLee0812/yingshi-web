@@ -1,5 +1,6 @@
 // 前端：hash 路由的单页应用（首页 / 搜索 / 播放 / 韩国经典片）
 import { T } from './i18n.js';
+import { deskPlayer } from './player.js';
 
 const LANG = location.pathname.startsWith('/ko') ? 'ko' : 'zh';
 // 电视模式：投影仪 App（UA 带 YingshiTV）或链接带 ?tv，用遥控器方向键操作
@@ -247,6 +248,7 @@ function destroyPlayer() {
   player.hls?.destroy();
   clearTimeout(player.stallTimer);
   clearInterval(player.subPoll);
+  player.ui?.destroy();
   player = null;
 }
 
@@ -323,7 +325,7 @@ async function watch(params) {
     .filter(Boolean).map((x) => `<span>${esc(LANG === 'ko' ? koMeta(String(x)) : x)}</span>`).join('');
   const intro = info?.intro || m.content || '';
   view.innerHTML = `<div class="watch">
-    <div class="player"><video${TV ? ' tabindex="0"' : ' controls'} playsinline preload="auto" controlslist="nodownload" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video><div class="msg"><div class="spin"></div></div></div>
+    <div class="player"><video${TV ? ' tabindex="0"' : ''} playsinline preload="auto" controlslist="nodownload" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video><div class="msg"><div class="spin"></div></div></div>
     <div class="w-head"><div><h1 class="w-title">${esc(title)}</h1><div class="w-meta">${meta}</div></div></div>
     <div class="subbar" hidden></div>
     <div class="chips" role="tablist" aria-label="${esc(t.lines)}"></div>
@@ -332,7 +334,7 @@ async function watch(params) {
   </div>`;
   $('.intro')?.addEventListener('click', (e) => e.currentTarget.classList.toggle('open'));
   if (LANG === 'ko' && !hasHangul(title) && params.get('db')) {
-    api(`/api/kotitle?db=${encodeURIComponent(params.get('db'))}`).then((d) => { if (d.ko) { title = d.ko; $('.w-title').textContent = d.ko; } }).catch(() => {});
+    api(`/api/kotitle?db=${encodeURIComponent(params.get('db'))}`).then((d) => { if (d.ko) { title = d.ko; $('.w-title').textContent = d.ko; P.ui?.episode(); } }).catch(() => {});
   }
 
   const video = $('video');
@@ -343,6 +345,16 @@ async function watch(params) {
   let mediaRecovered = false;
   const P = (player = { video, save, hls: null, stallTimer: 0, subPoll: 0 });
   if (TV) tvPlayer(P, title);
+  else {
+    P.ui = deskPlayer({
+      video, root: $('.player'), t, store,
+      eps: () => ({ labels: opts[oi].eps.map((e, i) => epLabel(e.name, i)), cur: ep }),
+      go: (i) => { tried.clear(); load(oi, i, 0); P.ui.hint(epLabel(opts[oi].eps[i].name, i), 1500); },
+      info: () => ({ title, cover: img(info?.cover || m.pic) }),
+      // 控制条出来时，学英语模式的英文字幕往上让一让
+      onShow: (v) => $('.burnmask')?.classList.toggle('up', v),
+    });
+  }
 
   function renderChips() {
     $('.chips').innerHTML = opts.length > 1
@@ -385,6 +397,7 @@ async function watch(params) {
     mediaRecovered = false;
     renderChips();
     renderEps();
+    P.ui?.episode();
     msg.innerHTML = '<div class="spin"></div>';
     const url = opts[oi].eps[ep].url;
     const src = `/m3u8?u=${encodeURIComponent(url)}`;
@@ -423,7 +436,7 @@ async function watch(params) {
     }
     video.addEventListener('loadedmetadata', () => {
       if (at > 5 && at < video.duration - 15) video.currentTime = at;
-      video.play().catch(() => {});
+      video.play().catch((err) => { if (P.ui && err?.name === 'NotAllowedError') { msg.innerHTML = ''; P.ui.blocked(); } });
     }, { once: true });
     subs.episode();
   }
@@ -494,43 +507,6 @@ async function watch(params) {
     if (en) {
       new ResizeObserver(placeMask).observe(playerEl);
       video.addEventListener('loadedmetadata', placeMask);
-      // 遮挡条盖在视频上，浏览器自带的控制条会被盖住、视频自己全屏也看不到遮挡条，
-      // 所以学英语模式换成自己的控制条（在遮挡条上层），全屏改成整个播放器全屏
-      P.fs = () => (document.fullscreenElement ? document.exitFullscreen() : playerEl.requestFullscreen?.());
-      video.controls = false;
-      const ctl = document.createElement('div');
-      ctl.className = 'ctl';
-      ctl.innerHTML = `<button class="c-play" aria-label="play"></button><span class="c-time"></span>
-        <input class="c-seek" type="range" min="0" max="1000" value="0" aria-label="seek">
-        <button class="c-mute" aria-label="mute"></button><button class="c-fs" aria-label="fullscreen">⛶</button>`;
-      playerEl.append(ctl);
-      const seek = $('.c-seek', ctl);
-      const clock = (x) => { x = Math.max(0, Math.floor(x || 0)); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
-      let dragging = false;
-      const paint = () => {
-        $('.c-play', ctl).textContent = video.paused ? '▶' : '❚❚';
-        $('.c-mute', ctl).textContent = video.muted || !video.volume ? '🔇' : '🔊';
-        const d = video.duration || 0;
-        $('.c-time', ctl).textContent = `${clock(video.currentTime)} / ${clock(d)}`;
-        if (!dragging && d) seek.value = String(Math.round((video.currentTime / d) * 1000));
-        const shown = video.paused || Date.now() < hideAt;
-        ctl.classList.toggle('show', shown);
-        maskEl.classList.toggle('up', shown);
-      };
-      let hideAt = 0;
-      const wake = () => { hideAt = Date.now() + 2500; paint(); setTimeout(paint, 2600); };
-      ['timeupdate', 'play', 'pause', 'volumechange', 'loadedmetadata'].forEach((ev) => video.addEventListener(ev, paint));
-      playerEl.addEventListener('mousemove', wake);
-      playerEl.addEventListener('mouseleave', () => { hideAt = 0; paint(); });
-      video.addEventListener('click', () => { if (video.paused) video.play(); else video.pause(); });
-      video.addEventListener('dblclick', () => P.fs());
-      $('.c-play', ctl).addEventListener('click', () => { if (video.paused) video.play(); else video.pause(); });
-      $('.c-mute', ctl).addEventListener('click', () => { video.muted = !video.muted; });
-      $('.c-fs', ctl).addEventListener('click', () => P.fs());
-      seek.addEventListener('input', () => { dragging = true; const d = video.duration || 0; $('.c-time', ctl).textContent = `${clock((seek.value / 1000) * d)} / ${clock(d)}`; });
-      seek.addEventListener('change', () => { dragging = false; if (video.duration) video.currentTime = (seek.value / 1000) * video.duration; });
-      paint();
-      P.fs = () => (document.fullscreenElement ? document.exitFullscreen() : playerEl.requestFullscreen?.());
     }
     const offKey = `ys.off.${key}`;
     let offset = store.get(offKey, 0);
@@ -945,48 +921,6 @@ $('#search').addEventListener('submit', (e) => {
   e.preventDefault();
   const q = $('#q').value.trim();
   if (q) location.hash = `#/search?q=${encodeURIComponent(q)}`;
-});
-// 播放页快捷键：空格暂停、左键快退 5 秒、右键快进 5 秒（长按右键 2 倍速，松开恢复）、f 全屏
-// 焦点在视频或自带进度条上时也由这里接管，避免浏览器自己的步长（和 5 秒不一致）
-let holdRate = null; // 长按右键前的倍速，非 null 表示正处于 2 倍速
-function seekKeyTarget(e) {
-  const v = player?.video;
-  if (TV || !v || e.metaKey || e.ctrlKey || e.altKey) return null;
-  const el = document.activeElement;
-  const tag = el?.tagName;
-  if ((tag === 'INPUT' && !el.classList?.contains('c-seek')) || tag === 'TEXTAREA') return null;
-  return v;
-}
-document.addEventListener('keydown', (e) => {
-  const v = seekKeyTarget(e);
-  if (!v) return;
-  const el = document.activeElement;
-  const STEP = 5;
-  if (e.key === ' ' && el !== v) { e.preventDefault(); if (v.paused) v.play(); else v.pause(); }
-  else if (e.key === 'ArrowRight') {
-    // 单击在松开时才快进；按住不放（repeat）就切 2 倍速，不跳 5 秒
-    e.preventDefault(); e.stopPropagation();
-    if (e.repeat && holdRate === null) { holdRate = v.playbackRate; v.playbackRate = 2; }
-  }
-  else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); v.currentTime -= STEP; }
-  else if (e.key === 'f' && el !== v) (player.fs ? player.fs() : v.requestFullscreen?.());
-}, true);
-document.addEventListener('keyup', (e) => {
-  if (e.key !== 'ArrowRight') return;
-  const v = player?.video;
-  if (holdRate !== null) { // 长按结束：恢复原倍速，不快进
-    if (v) v.playbackRate = holdRate;
-    holdRate = null;
-    e.preventDefault(); e.stopPropagation();
-  } else if (seekKeyTarget(e)) {
-    e.preventDefault(); e.stopPropagation();
-    v.currentTime += 5;
-  }
-}, true);
-// 窗口失焦时松开的按键收不到 keyup，补一刀恢复倍速
-window.addEventListener('blur', () => {
-  if (holdRate !== null && player?.video) player.video.playbackRate = holdRate;
-  holdRate = null;
 });
 $('#navHist').textContent = t.history;
 // ---------- 电视模式：遥控器方向键找焦点、播放页全屏操作 ----------
