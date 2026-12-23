@@ -946,16 +946,47 @@ $('#search').addEventListener('submit', (e) => {
   const q = $('#q').value.trim();
   if (q) location.hash = `#/search?q=${encodeURIComponent(q)}`;
 });
-// 播放页快捷键：空格暂停、左右快退快进、f 全屏（焦点在视频上时交给浏览器自己处理）
-document.addEventListener('keydown', (e) => {
+// 播放页快捷键：空格暂停、左键快退 5 秒、右键快进 5 秒（长按右键 2 倍速，松开恢复）、f 全屏
+// 焦点在视频或自带进度条上时也由这里接管，避免浏览器自己的步长（和 5 秒不一致）
+let holdRate = null; // 长按右键前的倍速，非 null 表示正处于 2 倍速
+function seekKeyTarget(e) {
   const v = player?.video;
-  if (TV || !v || e.metaKey || e.ctrlKey || e.altKey) return;
-  const tag = document.activeElement?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement === v) return;
-  if (e.key === ' ') { e.preventDefault(); if (v.paused) v.play(); else v.pause(); }
-  else if (e.key === 'ArrowRight') v.currentTime += 10;
-  else if (e.key === 'ArrowLeft') v.currentTime -= 10;
-  else if (e.key === 'f') (player.fs ? player.fs() : v.requestFullscreen?.());
+  if (TV || !v || e.metaKey || e.ctrlKey || e.altKey) return null;
+  const el = document.activeElement;
+  const tag = el?.tagName;
+  if ((tag === 'INPUT' && !el.classList?.contains('c-seek')) || tag === 'TEXTAREA') return null;
+  return v;
+}
+document.addEventListener('keydown', (e) => {
+  const v = seekKeyTarget(e);
+  if (!v) return;
+  const el = document.activeElement;
+  const STEP = 5;
+  if (e.key === ' ' && el !== v) { e.preventDefault(); if (v.paused) v.play(); else v.pause(); }
+  else if (e.key === 'ArrowRight') {
+    // 单击在松开时才快进；按住不放（repeat）就切 2 倍速，不跳 5 秒
+    e.preventDefault(); e.stopPropagation();
+    if (e.repeat && holdRate === null) { holdRate = v.playbackRate; v.playbackRate = 2; }
+  }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); v.currentTime -= STEP; }
+  else if (e.key === 'f' && el !== v) (player.fs ? player.fs() : v.requestFullscreen?.());
+}, true);
+document.addEventListener('keyup', (e) => {
+  if (e.key !== 'ArrowRight') return;
+  const v = player?.video;
+  if (holdRate !== null) { // 长按结束：恢复原倍速，不快进
+    if (v) v.playbackRate = holdRate;
+    holdRate = null;
+    e.preventDefault(); e.stopPropagation();
+  } else if (seekKeyTarget(e)) {
+    e.preventDefault(); e.stopPropagation();
+    v.currentTime += 5;
+  }
+}, true);
+// 窗口失焦时松开的按键收不到 keyup，补一刀恢复倍速
+window.addEventListener('blur', () => {
+  if (holdRate !== null && player?.video) player.video.playbackRate = holdRate;
+  holdRate = null;
 });
 $('#navHist').textContent = t.history;
 // ---------- 电视模式：遥控器方向键找焦点、播放页全屏操作 ----------
