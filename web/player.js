@@ -9,6 +9,7 @@ const ICON = {
   next: svg('<rect x="16.900" y="5" width="2.600" height="14" rx="1.200"/><path d="M4.500 6.300v11.400c0 .8.900 1.300 1.600.8l8.400-5.700a1 1 0 0 0 0-1.600L6.100 5.500c-.7-.5-1.600 0-1.600.8z"/>'),
   vol: svg('<path d="M4 9v6h3.500l5 4.200V4.800L7.500 9z"/><path class="ln" d="M15.800 8.800a4.500 4.500 0 0 1 0 6.400M18.300 6.200a8.200 8.200 0 0 1 0 11.600"/>'),
   mute: svg('<path d="M4 9v6h3.500l5 4.200V4.800L7.500 9z"/><path class="ln" d="M16 9.500l5 5M21 9.500l-5 5"/>'),
+  shot: svg('<path class="ln" d="M4.500 7.500h3l1.600-2.500h5.800l1.600 2.500h3A1.500 1.500 0 0 1 21 9v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 18V9a1.500 1.500 0 0 1 1.500-1.500z"/><circle class="ln" cx="12" cy="13" r="3.500"/>'),
   pip: svg('<path class="ln" d="M20.500 11V6.500a1.500 1.500 0 0 0-1.500-1.500H5a1.500 1.500 0 0 0-1.500 1.500v11A1.500 1.500 0 0 0 5 19h5"/><rect x="12.500" y="13" width="8.500" height="6.500" rx="1.200"/>'),
   web: svg('<rect class="ln" x="3" y="5" width="18" height="14" rx="2"/><path class="ln" d="M9.500 9L6.500 12l3 3M14.500 9l3 3-3 3"/>'),
   webOff: svg('<rect class="ln" x="3" y="5" width="18" height="14" rx="2"/><path class="ln" d="M7 9l3 3-3 3M17 9l-3 3 3 3"/>'),
@@ -50,6 +51,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
         <div class="bp-pop bp-eps"><button type="button" class="bp-btn bp-txt">${t.eps}</button><div class="bp-menu bp-eplist"></div></div>
         <div class="bp-pop bp-rate"><button type="button" class="bp-btn bp-txt">${t.speed}</button><div class="bp-menu">${RATES.map((r) => `<button type="button" data-r="${r}">${r.toFixed(r % 0.5 ? 2 : 1)}x</button>`).join('')}</div></div>
         <div class="bp-pop bp-vol"><button type="button" class="bp-btn" aria-label="${t.mute}">${ICON.vol}</button><div class="bp-menu"><b></b><div class="bp-vrail"><i></i></div></div></div>
+        ${btn('bp-shot', ICON.shot, `${t.shot} (S)`)}
         ${document.pictureInPictureEnabled ? btn('bp-pip', ICON.pip, t.pip) : ''}
         ${btn('bp-web', ICON.web, t.webFs)}${btn('bp-fs', ICON.fs, t.fullscreen)}
       </div>
@@ -216,6 +218,31 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
     action('nexttrack', many ? () => step(1) : null);
   }
 
+  // ---------- 截图：按片源原始分辨率抓当前这一帧，放进剪贴板 ----------
+  async function shot() {
+    if (!video.videoWidth || video.readyState < 2) return;
+    try {
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      c.getContext('2d').drawImage(video, 0, 0);
+      const png = new Promise((ok, no) => { c.toBlob((b) => (b ? ok(b) : no(new Error('empty'))), 'image/png'); });
+      if (navigator.clipboard?.write && window.ClipboardItem) {
+        // 图片以 Promise 交进去：点击后马上调用，Safari 才认是用户操作
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        hint(t.shotDone, 1500);
+        return;
+      }
+      // 局域网用 http 打开时浏览器不给写剪贴板，改成存文件
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await png);
+      a.download = `${info().title} ${clock(video.currentTime).replace(/:/g, '.')}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      hint(t.shotSaved, 1500);
+    } catch { hint(t.shotFail, 2000); }
+  }
+
   // ---------- 全屏 ----------
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
   const isWeb = () => root.classList.contains('webfs');
@@ -266,6 +293,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
   click('.bp-next', () => step(1));
   click('.bp-web', () => { if (fsEl()) fs(); webFs(); });
   click('.bp-fs', fs);
+  click('.bp-shot', shot);
   click('.bp-pip', () => { (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {}); });
 
   // 弹出菜单：鼠标移上去打开，触屏点开；选完就收
@@ -334,7 +362,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
 
   // ---------- 键盘 ----------
   // 空格暂停；左右 5 秒，长按右键 2 倍速；上下音量（点过播放器或全屏时，否则留给页面滚动）；
-  // F 全屏、M 静音；[ ] 切集；F7 上一集、F8/F9 下一集（要按住 fn，直接按走上面的媒体键）
+  // F 全屏、M 静音、S 截图；[ ] 切集；F7 上一集、F8/F9 下一集（要按住 fn，直接按走上面的媒体键）
   let active = false; // 最后一次点的是不是播放器
   let holding = false;
   on(document, 'pointerdown', (e) => { active = root.contains(e.target); }, { capture: true });
@@ -358,6 +386,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
     ArrowUp: () => setVol((video.muted ? 0 : video.volume) + 0.1, true),
     ArrowDown: () => setVol((video.muted ? 0 : video.volume) - 0.1, true),
     KeyF: (e) => { if (!e.repeat) fs(); },
+    KeyS: (e) => { if (!e.repeat) shot(); },
     KeyM: (e) => { if (!e.repeat) mute(true); },
     BracketLeft: (e) => { if (!e.repeat) step(-1); },
     BracketRight: (e) => { if (!e.repeat) step(1); },

@@ -332,7 +332,7 @@ html.webfs-on main { z-index: 100; }
 .bp-big svg { width: 32px; height: 32px; }
 @media (max-width: 640px) {
   .bp-bar { padding: 0 8px 4px; }
-  .bp-pip, .bp-web { display: none; }
+  .bp-pip, .bp-web, .bp-shot { display: none; }
   .bp .bp-txt { min-width: 42px; }
   .bp-btn { min-width: 32px; }
   .bp-time { margin-left: 4px; font-size: 12px; }
