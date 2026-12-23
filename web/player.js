@@ -40,6 +40,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
   const ui = document.createElement('div');
   ui.className = 'bp';
   ui.innerHTML = `<div class="bp-hint" role="status" aria-live="polite"></div>
+    <div class="bp-fast" aria-hidden="true"><span>${'<svg viewBox="0 0 10 12"><path d="M1.500 1.700v8.600c0 .6.700 1 1.200.6l6-4.300a.75.75 0 0 0 0-1.200l-6-4.300c-.5-.4-1.200 0-1.200.6z"/></svg>'.repeat(3)}</span>${t.fast2x}</div>
     <button type="button" class="bp-big" aria-label="${t.play}" hidden>${ICON.play}</button>
     <div class="bp-bar">
       <div class="bp-prog" role="slider" aria-label="${t.progress}" aria-valuemin="0">
@@ -108,9 +109,8 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
     el.textContent = text;
     el.classList.add('on');
     clearTimeout(hintTimer);
-    if (ms) hintTimer = setTimeout(() => el.classList.remove('on'), ms);
+    hintTimer = setTimeout(() => el.classList.remove('on'), ms);
   }
-  const unhint = () => $('.bp-hint').classList.remove('on');
 
   // ---------- 画面 ----------
   let dragAt = 0; // 拖动时手指所在的位置（0~1）
@@ -364,14 +364,16 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
   // 空格暂停；左右 5 秒，长按右键 2 倍速；上下音量（点过播放器或全屏时，否则留给页面滚动）；
   // F 全屏、M 静音、S 截图；[ ] 切集；F7 上一集、F8/F9 下一集（要按住 fn，直接按走上面的媒体键）
   let active = false; // 最后一次点的是不是播放器
-  let holding = false;
+  let holding = false; // 正在长按右键 2 倍速
+  let wasPaused = false; // 长按前是暂停的：按住时播，松开再停回去
   on(document, 'pointerdown', (e) => { active = root.contains(e.target); }, { capture: true });
   const typing = () => { const el = document.activeElement; return /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName || '') || el?.isContentEditable; };
   function release() {
     if (!holding) return false;
     holding = false;
     video.playbackRate = rate;
-    unhint();
+    root.classList.remove('bp-fasting');
+    if (wasPaused) video.pause();
     return true;
   }
   let rightDown = false;
@@ -381,7 +383,13 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
     // 单击在松开时才快进；按住不放就切 2 倍速，不跳 5 秒
     ArrowRight: (e) => {
       rightDown = true;
-      if (e.repeat && !holding) { holding = true; video.playbackRate = 2; hint(t.fast2x, 0); }
+      if (!e.repeat || holding) return;
+      holding = true;
+      wasPaused = video.paused;
+      video.playbackRate = 2;
+      if (wasPaused) video.play().catch(() => {});
+      $('.bp-hint').classList.remove('on');
+      root.classList.add('bp-fasting');
     },
     ArrowUp: () => setVol((video.muted ? 0 : video.volume) + 0.1, true),
     ArrowDown: () => setVol((video.muted ? 0 : video.volume) - 0.1, true),
