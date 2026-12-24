@@ -20,7 +20,7 @@ import org.json.JSONObject;
 class Pulse {
     interface Sink {
         void hearts(String from, int n);
-        void photos(String from, int n, Bitmap thumb);
+        void photos(String from, int n, Bitmap thumb, boolean video);
     }
 
     private static final long EVERY = 15000;
@@ -62,12 +62,13 @@ class Pulse {
         if (first) return;
         JSONArray es = r.getJSONArray("events");
         int hearts = 0, photos = 0;
+        boolean film = false;
         String heartFrom = "", photoFrom = "", last = null;
         for (int i = 0; i < es.length(); i++) {
             JSONObject e = es.getJSONObject(i);
             since = Math.max(since, e.getLong("t"));
             if ("heart".equals(e.optString("kind"))) { hearts += Math.max(1, e.optInt("n", 1)); heartFrom = e.optString("from"); }
-            else if ("photo".equals(e.optString("kind"))) { photos++; photoFrom = e.optString("from"); last = e.optString("name"); }
+            else if ("photo".equals(e.optString("kind"))) { photos++; film = e.optBoolean("video"); photoFrom = e.optString("from"); last = e.optString("name"); }
         }
         if (hearts + photos > 0) Log.i(UI.TAG, "比心 " + hearts + "，照片 " + photos);
         if (hearts > 0) { final String f = heartFrom; final int n = hearts; ui.post(() -> sink.hearts(f, n)); }
@@ -75,8 +76,8 @@ class Pulse {
             Bitmap thumb = null;
             try { if (last != null && last.matches("[\\w-]{1,80}")) thumb = thumb(Http.bytes(url + "/p/thumb/" + last, token)); }
             catch (Throwable e) { Log.w(UI.TAG, "缩略图没拿到：" + e); }
-            final String f = photoFrom; final int n = photos; final Bitmap b = thumb;
-            ui.post(() -> sink.photos(f, n, b));
+            final String f = photoFrom; final int n = photos; final Bitmap b = thumb; final boolean v = film;
+            ui.post(() -> sink.photos(f, n, b, v));
         }
     }
 

@@ -39,6 +39,7 @@ final class Prints {
         Bitmap pic;
         int w, h;        // 卡片本身多大，不算影子
         String when;
+        int clip;        // 视频有几秒，0 是照片
         int trim = -1;   // 圣诞相框的样式，-1 是平常的白边
     }
 
@@ -74,6 +75,7 @@ final class Prints {
             else if (p.egg) { File big = new File(f.getParentFile().getParentFile(), "full-" + d + "/" + f.getName()); if (big.exists()) p.full = big; }
             else {
                 p.when = site.leolee.shared.When.of(f.getName(), Lang.korean());
+                p.clip = Clips.seconds(c, stem(f));
                 if (theme == Theme.XMAS) p.trim = out.size() % Trim.KINDS;
             }
             out.add(p);
@@ -132,7 +134,7 @@ final class Prints {
         return out;
     }
 
-    private static String stem(File f) { return f.getName().substring(0, f.getName().lastIndexOf('.')); }
+    static String stem(File f) { return f.getName().substring(0, f.getName().lastIndexOf('.')); }
 
     /** 24 小时内传的算今天的，免得一过零点就全没了 */
     private static boolean recent(String name) { return System.currentTimeMillis() - sent(name) < 24 * 3600 * 1000L; }

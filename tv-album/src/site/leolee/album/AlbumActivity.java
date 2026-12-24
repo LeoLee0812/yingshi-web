@@ -33,6 +33,12 @@ public class AlbumActivity extends Activity {
         return ok;
     }
 
+    /** 视频由桌面那边全屏播，放完回到这里 */
+    void play(String name) {
+        try { startActivity(new Intent().setClassName("site.leolee.home", "site.leolee.home.PlayActivity").putExtra("name", name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+        catch (RuntimeException e) { Log.w("YJAlbum", "视频打不开", e); Toast.makeText(this, R.string.failed, Toast.LENGTH_SHORT).show(); }
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);

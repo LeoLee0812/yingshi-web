@@ -97,10 +97,10 @@ class Sweet {
 
     // ---------- 新照片 ----------
 
-    void photo(String from, int n, Bitmap thumb, boolean small) {
+    void photo(String from, int n, Bitmap thumb, boolean small, boolean video) {
         if (island != null) Overlay.remove(ctx, island);
         float k = small ? 0.75f : 1f;
-        Island v = new Island(ctx, from, n, thumb, k);
+        Island v = new Island(ctx, from, n, thumb, k, video);
         if (!Overlay.add(ctx, v, (int) (Island.W * k), (int) (Island.H * k), Gravity.BOTTOM | Gravity.RIGHT, (int) (56 * k), (int) (56 * k))) return;
         island = v;
         ui.postDelayed(() -> { if (island == v) { Overlay.remove(ctx, v); island = null; } }, Island.LIFE);
@@ -209,13 +209,13 @@ class Sweet {
         private final Matrix m = new Matrix();
         private final long born = SystemClock.uptimeMillis();
 
-        Island(Context c, String from, int n, Bitmap thumb, float k) {
+        Island(Context c, String from, int n, Bitmap thumb, float k, boolean video) {
             super(c);
             this.k = k;
             this.thumb = thumb;
             boolean ko = Lang.korean();
             who = from == null || from.isEmpty() ? "♥" : from;
-            what = ko ? (n > 1 ? "사진 " + n + "장을 보냈어요" : "사진을 보냈어요") : (n > 1 ? "发来 " + n + " 张照片" : "发来一张照片");
+            what = video && n == 1 ? Lang.t("发来一段视频", "영상을 보냈어요") : ko ? (n > 1 ? "사진 " + n + "장을 보냈어요" : "사진을 보냈어요") : (n > 1 ? "发来 " + n + " 张照片" : "发来一张照片");
             t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         }
 

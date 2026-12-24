@@ -60,7 +60,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
                 case "site.leolee.THEME": if (HomeActivity.desk != null) HomeActivity.desk.theme(i.getIntExtra("n", Theme.SCENE)); else Theme.pick(c, i.getIntExtra("n", Theme.SCENE)); break; // 影视里选了主题
                 case "site.leolee.SWEET": // 调试用：am broadcast -a site.leolee.SWEET --es from 名字 --ei n 3，加 --ez photo true 是新照片弹窗，--ei midnight 毫秒 是预演圣诞零点
                     if (i.hasExtra("midnight")) { sweet.midnight(i.getIntExtra("midnight", 0)); break; }
-                    if (i.getBooleanExtra("photo", false)) sweet.photo(i.getStringExtra("from"), i.getIntExtra("n", 1), null, busy());
+                    if (i.getBooleanExtra("photo", false)) sweet.photo(i.getStringExtra("from"), i.getIntExtra("n", 1), null, busy(), false);
                     else sweet.hearts(i.getStringExtra("from"), i.getIntExtra("n", 1), busy());
                     break;
                 case Intent.ACTION_LOCALE_CHANGED: if (!Edition.FAMILY) korean("su 0 sh -c 'kill $(pidof cn.formovie.fengos.settings)'"); break; // 侧边设置栏常驻后台，不会自己换文字，结束它让系统重新拉起
@@ -108,8 +108,8 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         pulse = new Pulse(this, new Pulse.Sink() {
             // 停在桌面上就马上放；在看片时比心先攒着，照片弹窗照样弹，只是小一号
             @Override public void hearts(String from, int n) { sweet.hearts(from, n, busy()); }
-            @Override public void photos(String from, int n, Bitmap thumb) {
-                sweet.photo(from, n, thumb, busy());
+            @Override public void photos(String from, int n, Bitmap thumb, boolean video) {
+                sweet.photo(from, n, thumb, busy(), video);
                 if (HomeActivity.desk != null) HomeActivity.desk.cloud();
             }
         });

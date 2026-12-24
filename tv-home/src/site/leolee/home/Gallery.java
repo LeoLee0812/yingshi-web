@@ -98,9 +98,9 @@ final class Gallery extends FrameLayout {
         return true;
     }
 
-    /** 看大图时左右翻，跳过礼物盒 */
+    /** 看大图时左右翻，跳过礼物盒和视频 */
     boolean turn(int d) {
-        for (int n = at + d; n >= 0 && n < cells.size(); n += d) if (!cells.get(n).print.gift) { at = n; focus(true); return true; }
+        for (int n = at + d; n >= 0 && n < cells.size(); n += d) if (!cells.get(n).print.gift && cells.get(n).print.clip == 0) { at = n; focus(true); return true; }
         return false;
     }
 
@@ -119,6 +119,8 @@ final class Gallery extends FrameLayout {
         private final Paint p = UI.paint();
         private Bitmap ring, date; // 选中时才做，走开就扔
         private float f;
+        private final android.graphics.Path tri = new android.graphics.Path();
+        private final Paint size = UI.text(23, 0xFFFFFFFF, true);
         private boolean on;
         private ValueAnimator glow;
 
@@ -159,6 +161,7 @@ final class Gallery extends FrameLayout {
             if (print.trim >= 0 && f > 0) ring(c); // 有相框的，白圈垫在下面，别压着蝴蝶结
             p.setAlpha(255);
             c.drawBitmap(print.pic, 0, 0, p);
+            if (print.clip > 0) play(c);
             if (f <= 0) { ring = date = null; return; }
             p.setAlpha(Math.round(255 * f));
             if (!print.egg && print.trim < 0) ring(c);
@@ -166,6 +169,26 @@ final class Gallery extends FrameLayout {
                 if (date == null) date = UI.label(print.when, 25, 0xFFFFFFFF, true, 400);
                 c.drawBitmap(date, (print.pic.getWidth() - date.getWidth()) / 2f, Prints.M + print.h + 44 - 24 - UI.PAD, p);
             }
+        }
+
+        /** 视频：中间一个播放钮，右下角写几分几秒 */
+        private void play(Canvas c) {
+            float x = Prints.M + print.w / 2f, y = Prints.M + print.h / 2f;
+            p.setColor(0x80000000);
+            c.drawCircle(x, y, 38, p);
+            p.setColor(0xFFFFFFFF);
+            tri.rewind();
+            tri.moveTo(x - 12, y - 19);
+            tri.lineTo(x + 21, y);
+            tri.lineTo(x - 12, y + 19);
+            tri.close();
+            c.drawPath(tri, p);
+            String s = print.clip / 60 + ":" + (print.clip % 60 < 10 ? "0" : "") + print.clip % 60;
+            float w = size.measureText(s) + 24, r = Prints.M + print.w - 24, b = Prints.M + print.h - 24;
+            p.setColor(0x99000000);
+            c.drawRoundRect(r - w, b - 36, r, b, 18, 18, p);
+            c.drawText(s, r - w + 12, b - 10, size);
+            p.setColor(0xFFFFFFFF);
         }
 
         private void ring(Canvas c) {

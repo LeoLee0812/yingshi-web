@@ -64,7 +64,7 @@ final class Cloud {
 final class Sweet {
     Sweet(AccessibilityService c) { }
     void hearts(String from, int n, boolean busy) { }
-    void photo(String from, int n, Bitmap thumb, boolean small) { }
+    void photo(String from, int n, Bitmap thumb, boolean small, boolean video) { }
     void midnight(long lead) { }
     void home() { }
     void destroy() { }
@@ -73,7 +73,7 @@ final class Sweet {
 final class Pulse {
     interface Sink {
         void hearts(String from, int n);
-        void photos(String from, int n, Bitmap thumb);
+        void photos(String from, int n, Bitmap thumb, boolean video);
     }
     Pulse(Context c, Sink s) { }
     void start() { }

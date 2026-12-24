@@ -63,8 +63,12 @@ final class Viewer extends View implements Sheet {
         host.shade(0, 300);
     }
 
-    /** 照片放大看，礼物盒打开 */
-    static Sheet of(Context c, Host h, Gallery g) { return g.cell(g.at()).print.gift ? new GiftBox(c, h) : new Viewer(c, h, g); }
+    /** 照片放大看，礼物盒打开。视频另开一页播，返回 null */
+    static Sheet of(Context c, Host h, Gallery g) {
+        Prints.Print p = g.cell(g.at()).print;
+        if (p.clip > 0) { PlayActivity.open(c, Prints.stem(p.file)); return null; }
+        return p.gift ? new GiftBox(c, h) : new Viewer(c, h, g);
+    }
 
     @Override public View view() { return this; }
 

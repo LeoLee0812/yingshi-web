@@ -81,6 +81,36 @@ class AlbumView extends View {
         }
     }
 
+    // ---------- 视频：封面混在照片里，桌面下载时在 clips.json 记了名字和秒数，播放也交给桌面 ----------
+    private org.json.JSONObject clips = new org.json.JSONObject();
+
+    private void clips() {
+        File f = new File(HOME, "clips.json");
+        try { clips = f.exists() ? new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8")) : new org.json.JSONObject(); }
+        catch (Exception e) { Log.w("YJAlbum", "视频名单没读到", e); }
+    }
+
+    private int clip(int i) { return clips.optInt(stem(list.get(i))); }
+
+    private void badge(Canvas c, int s, float h, float k) {
+        float x = r.centerX(), y = r.centerY(), z = h * 0.035f * k;
+        p.setColor(0x80000000);
+        c.drawCircle(x, y, z, p);
+        android.graphics.Path a = new android.graphics.Path();
+        a.moveTo(x - z * 0.32f, y - z * 0.5f);
+        a.lineTo(x + z * 0.55f, y);
+        a.lineTo(x - z * 0.32f, y + z * 0.5f);
+        a.close();
+        p.setColor(0xFFFFFFFF);
+        c.drawPath(a, p);
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(h * 0.02f * k);
+        p.setShadowLayer(6, 0, 1, 0xCC000000);
+        c.drawText(s / 60 + ":" + (s % 60 < 10 ? "0" : "") + s % 60, x, y + z + h * 0.028f * k, p);
+        p.clearShadowLayer();
+    }
+
     /** 回到前台：重新看一遍有哪些照片，停在原来那张上 */
     void start() {
         theme();
@@ -95,6 +125,7 @@ class AlbumView extends View {
     void close() { stop(); pool.shutdownNow(); cache.evictAll(); last = null; }
 
     private void scan() {
+        clips();
         String now = list.isEmpty() ? null : stem(list.get(at));
         TreeMap<String, File> m = new TreeMap<>(Collections.reverseOrder()); // 文件名倒序，新的在前；同名只留一份
         for (File d : DIRS) {
@@ -118,6 +149,7 @@ class AlbumView extends View {
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (full && del > 0 && delKey(k, ok)) return true;
         if (full && k == KeyEvent.KEYCODE_DPAD_DOWN && !list.isEmpty()) { removeCallbacks(next); del = 1; invalidate(); return true; } // 停住轮播，免得删错
+        if (ok && !list.isEmpty() && clip(at) > 0) { removeCallbacks(next); ((AlbumActivity) getContext()).play(stem(list.get(at))); return true; }
         if (full && (ok || k == KeyEvent.KEYCODE_BACK)) { zoom(false); return true; }
         boolean arrow = k >= KeyEvent.KEYCODE_DPAD_UP && k <= KeyEvent.KEYCODE_DPAD_RIGHT;
         if (list.isEmpty()) return ok || arrow;
@@ -263,6 +295,7 @@ class AlbumView extends View {
             c.drawRect(r, p);
             p.setShader(null);
         }
+        if (clip(i) > 0) badge(c, clip(i), h, 1);
         c.restore();
     }
 
@@ -298,6 +331,7 @@ class AlbumView extends View {
             p.setShader(sh);
             c.drawRoundRect(r, round, round, p);
             p.setShader(null);
+            if (clip(at) > 0) badge(c, clip(at), h, 1.8f);
         }
         String when = site.leolee.shared.When.of(stem(list.get(at)), ko());
         if (when != null) { // 左上角一个半透明小胶囊

@@ -37,20 +37,30 @@ final class Cloud {
 
     /** 返回能上桌面的新照片有几张。中途断网就停在那里，下次接着来 */
     int poll() throws Exception {
+        JSONObject clips = new JSONObject();
+        int n = photos(clips);
+        if (n < 0) return 0;
+        // 视频大，下载放在锁外面，不然这时候删照片要干等
+        return n + Clips.sync(ctx, clips, sp.getString("url", ""), sp.getString("token", ""));
+    }
+
+    /** 没连上云端返回 -1。clips 里填好哪些是视频 */
+    private int photos(JSONObject clips) throws Exception {
         synchronized (Cloud.class) {
             config(ctx);
             String url = sp.getString("url", ""), token = sp.getString("token", "");
-            if (url.isEmpty()) return 0;
+            if (url.isEmpty()) return -1;
             flush(url, token);
             Set<String> gone = sp.getStringSet("gone", new HashSet<>()), keep = new HashSet<>();
             JSONArray all = new JSONArray(Http.text(url + "/api/photos", token));
-            if (all.length() == 0) return 0; // 云端空了多半是出了岔子，不跟着清空
+            if (all.length() == 0) return -1; // 云端空了多半是出了岔子，不跟着清空
             int fresh = 0;
             for (int i = 0; i < all.length(); i++) {
                 JSONObject p = all.getJSONObject(i);
                 String name = p.getString("name"), v = p.getString("v");
                 if (!name.matches(NAME) || gone.contains(name)) continue;
                 keep.add(name);
+                if (p.optInt("s") > 0) clips.put(name, p.getInt("s"));
                 File f = new File(album, name + ".jpg");
                 if (f.exists() && v.equals(sp.getString("v_" + name, ""))) continue;
                 boolean first = !f.exists();
@@ -81,6 +91,7 @@ final class Cloud {
     /** 本机上这张照片的所有样子：相册大图、电脑精裁的（跟相册里同名） */
     private void drop(String name) {
         new File(album, name + ".jpg").delete();
+        Clips.file(ctx, name).delete();
         new File(Store.dir(ctx, "stickers/full"), name + ".jpg").delete();
         File[] made = new File(ctx.getCacheDir(), "prints").listFiles((d, n) -> n.startsWith(name + "-"));
         if (made != null) for (File f : made) f.delete();

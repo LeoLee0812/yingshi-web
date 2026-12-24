@@ -35,6 +35,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- 播群里发来的视频，相册也叫它（同一个签名） -->
+        <activity
+            android:name=".PlayActivity"
+            android:excludeFromRecents="true"
+            android:taskAffinity="site.leolee.home.play"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:configChanges="locale|layoutDirection|keyboard|keyboardHidden|navigation|uiMode|orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale"
+            android:theme="@style/Home"
+            android:permission="site.leolee.home.DELETE"
+            android:exported="true" />
         <service
             android:name=".Keys"
             android:label="@string/keys"
