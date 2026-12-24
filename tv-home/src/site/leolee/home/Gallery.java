@@ -150,17 +150,22 @@ final class Gallery extends FrameLayout {
         @Override
         protected void onDraw(Canvas c) {
             p.setColor(0xFFFFFFFF);
+            if (print.trim >= 0 && f > 0) ring(c); // 有相框的，白圈垫在下面，别压着蝴蝶结
+            p.setAlpha(255);
             c.drawBitmap(print.pic, 0, 0, p);
             if (f <= 0) { ring = date = null; return; }
             p.setAlpha(Math.round(255 * f));
-            if (!print.egg) {
-                if (ring == null) ring = UI.halo(print.w, print.h, Prints.R, 8, 5, 0xFFFFFFFF, 0);
-                c.drawBitmap(ring, Prints.M - UI.HALO, Prints.M - UI.HALO, p);
-            }
+            if (!print.egg && print.trim < 0) ring(c);
             if (print.when != null) {
                 if (date == null) date = UI.label(print.when, 25, 0xFFFFFFFF, true, 400);
                 c.drawBitmap(date, (print.pic.getWidth() - date.getWidth()) / 2f, Prints.M + print.h + 44 - 24 - UI.PAD, p);
             }
+        }
+
+        private void ring(Canvas c) {
+            if (ring == null) ring = UI.halo(print.w, print.h, Prints.R, print.trim < 0 ? 8 : 13, 5, 0xFFFFFFFF, 0);
+            p.setAlpha(Math.round(255 * f));
+            c.drawBitmap(ring, Prints.M - UI.HALO, Prints.M - UI.HALO, p);
         }
 
         @Override public boolean hasOverlappingRendering() { return false; }

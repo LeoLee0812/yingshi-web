@@ -38,6 +38,7 @@ final class Prints {
         Bitmap pic;
         int w, h;        // 卡片本身多大，不算影子
         String when;
+        int trim = -1;   // 圣诞相框的样式，-1 是平常的白边
     }
 
     private static final Random rnd = new Random();
@@ -47,6 +48,7 @@ final class Prints {
     /** 这一桌放哪些。next = 换一批；照片被删掉了也会自动换 */
     static List<Print> deal(Context c, int theme, boolean next) {
         SharedPreferences sp = Store.sp(c);
+        if (!Theme.christmas()) { File[] old = new File(c.getCacheDir(), "prints-xmas").listFiles(); if (old != null) for (File f : old) f.delete(); } // 过了圣诞，带相框的那批用不上了
         List<File> got = new ArrayList<>();
         String saved = sp.getString("deal" + theme, "");
         if (!next && !saved.isEmpty()) for (String s : saved.split("\\|")) { File f = new File(s); if (f.exists()) got.add(f); else { got.clear(); break; } }
@@ -68,7 +70,10 @@ final class Prints {
             String d = f.getParentFile().getName();
             p.egg = !d.equals("full") && !d.equals("album");
             if (p.egg) { File big = new File(f.getParentFile().getParentFile(), "full-" + d + "/" + f.getName()); if (big.exists()) p.full = big; }
-            else p.when = site.leolee.shared.When.of(f.getName(), Lang.korean());
+            else {
+                p.when = site.leolee.shared.When.of(f.getName(), Lang.korean());
+                if (theme == Theme.XMAS) p.trim = out.size() % Trim.KINDS;
+            }
             out.add(p);
         }
         return out;
@@ -166,10 +171,11 @@ final class Prints {
         try {
             if (p.egg) { p.pic = sticker(p.file); }
             else {
-                File dir = new File(c.getCacheDir(), "prints"), f = new File(dir, stem(p.file) + "-" + p.file.length() + "-2.webp");
+                boolean xmas = p.trim >= 0;
+                File dir = new File(c.getCacheDir(), xmas ? "prints-xmas" : "prints"), f = new File(dir, stem(p.file) + "-" + p.file.length() + (xmas ? "-t" + p.trim + "-1.webp" : "-2.webp"));
                 p.pic = f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
                 if (p.pic == null) {
-                    p.pic = card(p.file);
+                    p.pic = card(p.file, p.trim);
                     dir.mkdirs();
                     File part = new File(f.getPath() + ".part");
                     try (OutputStream o = new FileOutputStream(part)) { p.pic.compress(Bitmap.CompressFormat.WEBP, 94, o); }
@@ -183,7 +189,7 @@ final class Prints {
         } catch (Exception | OutOfMemoryError e) { Log.w(UI.TAG, "这张照片做不成卡片 " + p.file.getName(), e); return false; }
     }
 
-    private static Bitmap card(File src) throws Exception {
+    private static Bitmap card(File src, int trim) throws Exception {
         BitmapFactory.Options o = size(src);
         if (o.outWidth <= 0) throw new Exception("图解不开");
         float a = Math.max(0.76f, Math.min(1.32f, (float) o.outWidth / o.outHeight));
@@ -206,6 +212,7 @@ final class Prints {
         p.setColor(0xFFFFFFFF);
         c.drawRoundRect(r, R - EDGE + 2, R - EDGE + 2, p);
         b.recycle();
+        if (trim >= 0) Trim.draw(c, new RectF(M, M, M + w, M + h), trim);
         return out;
     }
 

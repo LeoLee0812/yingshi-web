@@ -17,7 +17,7 @@ rm -rf $O && mkdir -p $O/res $O/gen $O/classes $O/dex
 if [ $O = out-family ]; then
   # 家庭版：family/ 里有的就用 family/ 的，src/ 里对应的不要；圣诞音乐、韩文、爱心图标也不带
   cp -R src $O/src
-  for f in Cloud Edition Festive Gallery Lang Midnight PhotoService Prints Pulse Sweet Theme ThemeProvider ThemeSheet Viewer; do rm $O/src/site/leolee/home/$f.java; done
+  for f in Cloud Edition Festive Gallery Lang Midnight PhotoService Prints Pulse Sweet Theme ThemeProvider ThemeSheet Trim Viewer; do rm $O/src/site/leolee/home/$f.java; done
   cp -R family/src/. ../tv-switch/src/. $O/src/
   # 界面文字写成一对（中文, 韩文），家庭版用不到后一半，抹成空的
   find $O/src -name '*.java' -exec perl -CSD -i -pe 's/"(?:[^"\\]|\\.)*"/$& =~ m{\p{Hangul}} ? "\"\"" : $&/ge' {} +
