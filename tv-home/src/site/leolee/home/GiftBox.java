@@ -57,7 +57,7 @@ final class GiftBox extends View implements Sheet {
         sp = Store.sp(c);
         all = load(c);
         for (int i = 0; i < ang.length; i++) { ang[i] = rnd.nextFloat() * 6.28f; far[i] = 0.35f + rnd.nextFloat() * 0.65f; }
-        host.shade(0.2f, 300);
+        host.shade(0, 300); // 桌面整个不画：雪一直在飘，留着它每帧都要陪着重画，会卡
     }
 
     static boolean ready(Context c) { return file(c).exists(); }
@@ -171,6 +171,8 @@ final class GiftBox extends View implements Sheet {
         if (crate.isRecycled()) return;
         float s = since(), in = clamp((clock - born) / 260f), show = closing ? 1 - clamp((clock - gone) / 220f) : in, w = (clock - born) / 1000f;
         float mid = UI.W / 2f;
+        c.drawColor(UI.fade(0xFF0A1230, show));
+        for (int i = 0; i < ang.length; i++) stamp(c, star, ang[i] / 6.28f * UI.W, (i * 37 % 44) / 44f * UI.H, 0.18f + 0.2f * far[i], 0, show * (0.25f + 0.25f * (float) Math.sin(w * 1.7f + i))); // 远处的星星
         if (state == BOX || state == OPENING) {
             boolean none = state == BOX && left().isEmpty();
             float pop = state == OPENING ? clamp(s / 0.35f) : 0, jig = state == BOX && w % 2.2f < 0.6f ? (float) Math.sin(w * 34) * 4 : 0; // 隔一会儿自己抖两下
@@ -201,7 +203,7 @@ final class GiftBox extends View implements Sheet {
             } else {
                 float a = clamp(s / 0.22f), z = 1 + 1.6f * (1 - a) * (1 - a); // 章从上面砸下来
                 c.save();
-                c.translate(mid + 330, y + 60);
+                c.translate(mid + 375, y - 62);
                 c.rotate(-13);
                 c.scale(z, z);
                 p.setStyle(Paint.Style.STROKE);
