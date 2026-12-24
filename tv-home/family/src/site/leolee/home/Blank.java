@@ -64,6 +64,7 @@ final class Sweet {
     Sweet(AccessibilityService c) { }
     void hearts(String from, int n, boolean busy) { }
     void photo(String from, int n, Bitmap thumb, boolean small) { }
+    void midnight(long lead) { }
     void home() { }
     void destroy() { }
 }

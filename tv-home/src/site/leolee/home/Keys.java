@@ -58,7 +58,8 @@ public class Keys extends AccessibilityService implements Sheet.Host {
                 case Intent.ACTION_DREAMING_STOPPED: dreaming = false; break;
                 case "site.leolee.STICKERS": if (HomeActivity.desk != null) HomeActivity.desk.library(); break; // 电脑同步完图库
                 case "site.leolee.THEME": if (HomeActivity.desk != null) HomeActivity.desk.theme(i.getIntExtra("n", Theme.SCENE)); else Theme.pick(c, i.getIntExtra("n", Theme.SCENE)); break; // 影视里选了主题
-                case "site.leolee.SWEET": // 调试用：am broadcast -a site.leolee.SWEET --es from 名字 --ei n 3，加 --ez photo true 是新照片弹窗
+                case "site.leolee.SWEET": // 调试用：am broadcast -a site.leolee.SWEET --es from 名字 --ei n 3，加 --ez photo true 是新照片弹窗，--ei midnight 毫秒 是预演圣诞零点
+                    if (i.hasExtra("midnight")) { sweet.midnight(i.getIntExtra("midnight", 0)); break; }
                     if (i.getBooleanExtra("photo", false)) sweet.photo(i.getStringExtra("from"), i.getIntExtra("n", 1), null, busy());
                     else sweet.hearts(i.getStringExtra("from"), i.getIntExtra("n", 1), busy());
                     break;

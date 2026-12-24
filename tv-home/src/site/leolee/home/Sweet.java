@@ -24,16 +24,48 @@ import site.leolee.shared.Love;
  * 甜的那几样，都是临时挂上去、放完自己撤掉的盖层：
  * - 比心：满屏往上飘爱心，中间写谁比的，点得越多飘得越多（Hearts）
  * - 有人往群里发照片：右下角像灵动岛一样，从一个小黑点弹开成胶囊，露出照片和名字，停几秒再缩回去（Island）
+ * - 圣诞零点：倒数、烟花和想说的话（Midnight）
  * - 节点那天第一次回桌面：撒一阵彩纸（Hearts 的彩纸模式）
  */
 class Sweet {
     private final AccessibilityService ctx;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private View hearts, island;
+    private View hearts, island, midnight;
     private int queued; // 看片时来的心先攒着，回桌面再放
     private String queuedFrom = "";
 
-    Sweet(AccessibilityService c) { ctx = c; }
+    Sweet(AccessibilityService c) { ctx = c; ui.post(watch); }
+
+    // ---------- 圣诞零点 ----------
+
+    /** 盯着钟：最多一分钟看一次，快到了就掐准。待机时计时会停，所以不能一次睡到底 */
+    private final Runnable watch = new Runnable() {
+        @Override public void run() {
+            long left = Midnight.left(), lead = Midnight.COUNT * 1000;
+            if (left > 2000 && left <= lead + 50 && !Midnight.seen(ctx) && lit()) { Midnight.mark(ctx); midnight(left); }
+            ui.postDelayed(this, left > lead + 50 ? Math.min(60000, left - lead) : 60000);
+        }
+    };
+
+    private boolean lit() { return ((android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE)).isInteractive() && !Lamp.get(ctx).dark(); }
+
+    /** 零点那会儿没开机：圣诞当天第一次回桌面补放。等几秒，开机的语言页会先盖上来，那就留到下次 */
+    private final Runnable late = this::late;
+
+    private void late() {
+        long left = Midnight.left();
+        if (left > 0 || left < -86400000L || Midnight.seen(ctx) || !HomeActivity.resumed || !lit()) return;
+        Midnight.mark(ctx);
+        midnight(0);
+    }
+
+    void midnight(long lead) {
+        if (midnight != null) Overlay.remove(ctx, midnight);
+        Midnight v = new Midnight(ctx, lead);
+        midnight = v;
+        android.util.Log.i(UI.TAG, "圣诞零点开演，倒数 " + lead + " 毫秒");
+        if (Overlay.add(ctx, v)) ui.postDelayed(() -> { if (midnight == v) { Overlay.remove(ctx, v); midnight = null; } }, v.life());
+    }
 
     // ---------- 比心 ----------
 
@@ -46,6 +78,8 @@ class Sweet {
 
     /** 回到桌面：攒着的心放出来；节点那天第一次回桌面撒彩纸 */
     void home() {
+        ui.removeCallbacks(late);
+        ui.postDelayed(late, 5000);
         if (queued > 0) { int n = queued; queued = 0; hearts(queuedFrom, n, false); return; }
         String day = String.valueOf(Love.day());
         if (Love.big() && !day.equals(Store.sp(ctx).getString("confetti", ""))) {
@@ -72,7 +106,7 @@ class Sweet {
         ui.postDelayed(() -> { if (island == v) { Overlay.remove(ctx, v); island = null; } }, Island.LIFE);
     }
 
-    void destroy() { ui.removeCallbacksAndMessages(null); Overlay.remove(ctx, hearts); Overlay.remove(ctx, island); hearts = island = null; }
+    void destroy() { ui.removeCallbacksAndMessages(null); Overlay.remove(ctx, hearts); Overlay.remove(ctx, island); Overlay.remove(ctx, midnight); hearts = island = midnight = null; }
 
     static Path heart(Path a, float x, float y, float z) {
         a.rewind();
@@ -83,7 +117,7 @@ class Sweet {
         return a;
     }
 
-    private static Bitmap heartBitmap(int n, int top, int bottom) {
+    static Bitmap heartBitmap(int n, int top, int bottom) {
         Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
         Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
         q.setShader(new LinearGradient(0, 0, 0, n, top, bottom, Shader.TileMode.CLAMP));
