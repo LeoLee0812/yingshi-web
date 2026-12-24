@@ -32,9 +32,10 @@ final class Midnight extends View {
     static final int COUNT = 10; // 倒数几秒
     private static final float SHOW = 24;
     private static final int[] COLOR = {0xFFFF5A6E, 0xFFFFC94D, 0xFF6FE08C, 0xFF6CBCFF, 0xFFFF8AC4, 0xFFFFF1C9};
-    private static final int SHOTS = 17, SPARKS = 36, HEARTS = 22;
+    private static final int SHOTS = 25, SPARKS = 36, HEARTS = 22;
 
     private final float[] at = new float[SHOTS], sx = new float[SHOTS], sy = new float[SHOTS], size = new float[SHOTS];
+    private final int[] tint = new int[SHOTS];
     private final float[][] dx = new float[SHOTS][SPARKS], dy = new float[SHOTS][SPARKS];
     private final float[] hx = new float[HEARTS], hv = new float[HEARTS], hz = new float[HEARTS], hp = new float[HEARTS], ht = new float[HEARTS];
     private final Bitmap[] glow = new Bitmap[COLOR.length], digits = new Bitmap[COUNT + 1];
@@ -43,6 +44,7 @@ final class Midnight extends View {
     private final Paint p = UI.paint();
     private final long zero; // 零点对应的 uptimeMillis
     private MediaPlayer music;
+    private boolean counted;
 
     /** lead 是离零点还有几毫秒，0 就跳过倒数 */
     Midnight(Context c, long lead) {
@@ -52,11 +54,12 @@ final class Midnight extends View {
         heart = Sweet.heartBitmap(72, 0xFFFF9DB8, 0xFFF4547A);
         Random r = new Random();
         for (int i = 0; i < SHOTS; i++) {
-            at[i] = i < 3 ? i * 0.25f : 0.6f + i * 1.15f + r.nextFloat() * 0.5f;
-            sx[i] = i < 3 ? 480 + i * 480 : (i % 2 == 0 ? 180 + r.nextFloat() * 620 : 1120 + r.nextFloat() * 620);
+            at[i] = i < 3 ? i * 0.25f : 0.4f + i * 0.8f + r.nextFloat() * 0.4f;
+            sx[i] = i < 3 ? 480 + i * 480 : (i % 2 == 0 ? 200 + r.nextFloat() * 600 : 1120 + r.nextFloat() * 600);
             sy[i] = i == 1 ? 260 : 170 + r.nextFloat() * 260;
             boolean love = i % 3 == 1; // 每三发有一发是爱心形状的
-            size[i] = love ? 250 : 230 + r.nextFloat() * 110;
+            size[i] = love ? 270 : 270 + r.nextFloat() * 130;
+            tint[i] = love ? (i % 2 == 0 ? 0 : 4) : i % COLOR.length;
             for (int k = 0; k < SPARKS; k++) {
                 double a = 2 * Math.PI * k / SPARKS;
                 if (love) {
@@ -80,17 +83,16 @@ final class Midnight extends View {
                 lines.add(UI.label(o.getString("t"), o.optInt("size", 54), o.optBoolean("pink") ? 0xFFFFA9C0 : 0xFFFFFFFF, true, 1840));
             }
         } catch (Exception e) { Log.w(UI.TAG, "圣诞的话没读到，只放祝福", e); }
-        if (Love.day() > 0) lines.add(UI.label(Love.days(true) + "  ·  " + Love.days(false), 38, 0xFFFFE3A8, false, 1800));
     }
 
     /** 从现在起一共要在屏幕上待多久 */
     long life() { return zero - SystemClock.uptimeMillis() + (long) (SHOW * 1000); }
 
     private static Bitmap dot(int color) {
-        Bitmap b = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888);
+        Bitmap b = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888);
         Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
-        q.setShader(new RadialGradient(16, 16, 16, new int[] {0xFFFFFFFF, color, color & 0xFFFFFF}, new float[] {0, 0.4f, 1}, Shader.TileMode.CLAMP));
-        new Canvas(b).drawCircle(16, 16, 16, q);
+        q.setShader(new RadialGradient(24, 24, 24, new int[] {0xFFFFFFFF, color, color & 0xFFFFFF | 0x66000000, color & 0xFFFFFF}, new float[] {0, 0.22f, 0.5f, 1}, Shader.TileMode.CLAMP));
+        new Canvas(b).drawCircle(24, 24, 24, q);
         return b;
     }
 
@@ -110,7 +112,7 @@ final class Midnight extends View {
     protected void onDraw(Canvas c) {
         float s = (SystemClock.uptimeMillis() - zero) / 1000f, out = clamp((SHOW - s) / 1.2f);
         c.scale(getWidth() / (float) UI.W, getHeight() / (float) UI.H);
-        c.drawColor(UI.fade(0xFF070B1E, 0.68f * out * (caption != null ? clamp((s + COUNT) / 1.2f) : clamp(s / 0.8f))));
+        c.drawColor(UI.fade(0xFF070B1E, 0.95f * out * (caption != null ? clamp((s + COUNT) / 1.2f) : clamp(s / 0.8f))));
         if (s < 0) {
             int n = (int) Math.ceil(-s);
             float a = 1 - (-s - (n - 1)); // 这一秒里走了多少
@@ -119,12 +121,14 @@ final class Midnight extends View {
                 stamp(c, digits[n], UI.W / 2f, 570, 1 + 0.35f * (float) Math.exp(-a * 9), Math.min(clamp(a / 0.1f), clamp((1 - a) / 0.2f)));
             }
         } else {
+            // 第几天要过了零点再算，倒数时算出来的还是昨天
+            if (!counted && s > 0.5f) { counted = true; if (Love.day() > 0) lines.add(UI.label(Love.days(true) + "  ·  " + Love.days(false), 38, 0xFFFFE3A8, false, 1800)); }
             for (int i = 0; i < SHOTS; i++) shot(c, i, s - at[i], out);
             for (int i = 0; i < HEARTS; i++) {
                 float a = s - ht[i], y = 1130 - a * hv[i];
                 if (a > 0 && y > -60) stamp(c, heart, hx[i] + 40 * (float) Math.sin(a * 1.6f + hp[i]), y, hz[i], 0.85f * out);
             }
-            float y = 400;
+            float y = 430;
             for (int i = 0; i < lines.size(); i++) {
                 Bitmap b = lines.get(i);
                 float a = s - (i == 0 ? 0.3f : 1.4f + i * 1.3f), in = clamp(a / 0.8f), e = 1 - (1 - in) * (1 - in);
@@ -138,17 +142,18 @@ final class Midnight extends View {
 
     /** 一发烟花：先升上去，炸开，再慢慢往下掉着熄 */
     private void shot(Canvas c, int i, float a, float out) {
-        Bitmap g = glow[i % glow.length];
+        Bitmap g = glow[tint[i]];
         if (a < 0) {
             if (a > -0.6f && at[i] > 0.6f) { float u = -a / 0.6f; stamp(c, glow[5], sx[i], UI.lerp(sy[i], UI.H, u * u), 0.6f, 0.9f * out); }
             return;
         }
         if (a > 2.1f) return;
         if (a < 0.25f) stamp(c, g, sx[i], sy[i], 4 + 26 * a, (1 - a / 0.25f) * out);
-        float r = size[i] * (1 - (float) Math.exp(-3.4f * a)), drop = 34 * a * a, die = clamp((2.1f - a) / 1.1f);
+        float r = size[i] * (1 - (float) Math.exp(-3.4f * a)), tail = r * 0.8f, drop = 34 * a * a, die = clamp((2.1f - a) / 1.1f);
         for (int k = 0; k < SPARKS; k++) {
             float tw = a > 0.9f ? 0.65f + 0.35f * (float) Math.sin(a * 24 + k * 2.1f) : 1; // 快灭时一闪一闪
-            stamp(c, g, sx[i] + dx[i][k] * r, sy[i] + dy[i][k] * r + drop, 0.45f + 0.5f * die, die * tw * out);
+            stamp(c, g, sx[i] + dx[i][k] * r, sy[i] + dy[i][k] * r + drop, 0.5f + 0.55f * die, die * tw * out);
+            if (k % 2 == 0) stamp(c, g, sx[i] + dx[i][k] * tail, sy[i] + dy[i][k] * tail + drop * 0.7f, 0.3f + 0.3f * die, die * 0.55f * out); // 拖一点尾巴
         }
     }
 
