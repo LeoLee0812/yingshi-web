@@ -203,7 +203,7 @@ final class GiftBox extends View implements Sheet {
             } else {
                 float a = clamp(s / 0.22f), z = 1 + 1.6f * (1 - a) * (1 - a); // 章从上面砸下来
                 c.save();
-                c.translate(mid + 375, y - 62);
+                c.translate(mid + 385, y - 108);
                 c.rotate(-13);
                 c.scale(z, z);
                 p.setStyle(Paint.Style.STROKE);
