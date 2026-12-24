@@ -63,6 +63,9 @@ final class Viewer extends View implements Sheet {
         host.shade(0, 300);
     }
 
+    /** 照片放大看，礼物盒打开 */
+    static Sheet of(Context c, Host h, Gallery g) { return g.cell(g.at()).print.gift ? new GiftBox(c, h) : new Viewer(c, h, g); }
+
     @Override public View view() { return this; }
 
     private void take(int d) {
@@ -125,7 +128,7 @@ final class Viewer extends View implements Sheet {
     public void move(int k, long held) {
         if (closing) return;
         int d = k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : 0;
-        if (d != 0) { if (held == 0 && wall.step(d)) take(d); }
+        if (d != 0) { if (held == 0 && wall.turn(d)) take(d); }
         else if (held == 0 && k == KeyEvent.KEYCODE_DPAD_DOWN) close();
     }
 

@@ -16,7 +16,7 @@ import android.view.View;
 import java.util.Random;
 
 /**
- * 圣诞主题的装饰：飘雪、顶上一串彩灯，和一小段很轻的音乐。雪落在照片前面、应用后面。
+ * 圣诞主题的装饰：飘雪、顶上一串彩灯、隔几分钟飞过的雪橇（Sleigh），和一小段很轻的音乐。雪落在照片前面、应用后面。
  * 雪下得慢，每秒画 15 帧看不出差别；离开桌面、翻到应用页就停下不画。
  */
 final class Festive extends View {
@@ -31,9 +31,11 @@ final class Festive extends View {
     private final Bitmap[] glow = new Bitmap[BULB.length];
     private long last;
     private boolean on, hidden;
+    private final Sleigh sleigh;
 
     Festive(Context c) {
         super(c);
+        sleigh = new Sleigh(c);
         wire.setStyle(Paint.Style.STROKE);
         wire.setStrokeWidth(3);
         wire.setColor(0xFF1E3A2A);
@@ -54,6 +56,7 @@ final class Festive extends View {
             }
             for (int i = 0; i < N; i++) { reset(i); y[i] = rnd.nextFloat() * UI.H; }
             last = 0;
+            sleigh.wake();
             invalidate();
             UI.main.postDelayed(sing, 1200);
         } else if (music != null) { UI.main.removeCallbacks(fade); target = 0; UI.main.post(fade); }
@@ -112,7 +115,7 @@ final class Festive extends View {
             p.setColor(UI.fade(BULB[i % 5], 0.55f + 0.45f * lit));
             c.drawOval(bx - 5, by - 7, bx + 5, by + 8, p);
         }
-        postInvalidateDelayed(STEP);
+        if (sleigh.draw(c, now)) postInvalidateOnAnimation(); else postInvalidateDelayed(STEP); // 雪橇飞着的时候画满帧
     }
 
     @Override public boolean hasOverlappingRendering() { return false; }

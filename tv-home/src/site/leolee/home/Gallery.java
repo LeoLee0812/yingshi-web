@@ -98,6 +98,12 @@ final class Gallery extends FrameLayout {
         return true;
     }
 
+    /** 看大图时左右翻，跳过礼物盒 */
+    boolean turn(int d) {
+        for (int n = at + d; n >= 0 && n < cells.size(); n += d) if (!cells.get(n).print.gift) { at = n; focus(true); return true; }
+        return false;
+    }
+
     /** 往下翻应用时跟着往上走，慢一拍，同时淡掉 */
     void scroll(float y, float t) {
         setTranslationY(-y * 0.6f);

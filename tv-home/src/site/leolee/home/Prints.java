@@ -35,6 +35,7 @@ final class Prints {
     static final class Print {
         File file, full; // full 是放大看的大图
         boolean egg;     // 贴纸：放大时演彩蛋
+        boolean gift;    // 圣诞的礼物盒，占贴纸那个位置，点开是抽券
         Bitmap pic;
         int w, h;        // 卡片本身多大，不算影子
         String when;
@@ -69,7 +70,8 @@ final class Prints {
             p.file = p.full = f;
             String d = f.getParentFile().getName();
             p.egg = !d.equals("full") && !d.equals("album");
-            if (p.egg) { File big = new File(f.getParentFile().getParentFile(), "full-" + d + "/" + f.getName()); if (big.exists()) p.full = big; }
+            if (p.egg && theme == Theme.XMAS && GiftBox.ready(c)) { p.gift = true; p.when = Lang.t("拆开看看", "열어 봐!"); }
+            else if (p.egg) { File big = new File(f.getParentFile().getParentFile(), "full-" + d + "/" + f.getName()); if (big.exists()) p.full = big; }
             else {
                 p.when = site.leolee.shared.When.of(f.getName(), Lang.korean());
                 if (theme == Theme.XMAS) p.trim = out.size() % Trim.KINDS;
@@ -169,7 +171,8 @@ final class Prints {
 
     static boolean load(Context c, Print p) {
         try {
-            if (p.egg) { p.pic = sticker(p.file); }
+            if (p.gift) p.pic = GiftBox.icon();
+            else if (p.egg) { p.pic = sticker(p.file); }
             else {
                 boolean xmas = p.trim >= 0;
                 File dir = new File(c.getCacheDir(), xmas ? "prints-xmas" : "prints"), f = new File(dir, stem(p.file) + "-" + p.file.length() + (xmas ? "-t" + p.trim + "-1.webp" : "-2.webp"));
@@ -230,6 +233,16 @@ final class Prints {
         c.drawBitmap(b, 0, 0, UI.paint());
         b.recycle();
         return out;
+    }
+
+    /** 随便一张合照，小图，给礼物盒里的券用 */
+    static Bitmap any(Context c) {
+        List<File> l = all(c);
+        if (l.isEmpty()) return null;
+        File f = l.get(rnd.nextInt(l.size()));
+        BitmapFactory.Options o = size(f);
+        for (o.inSampleSize = 1; Math.min(o.outWidth, o.outHeight) / o.inSampleSize >= 700; ) o.inSampleSize *= 2;
+        return BitmapFactory.decodeFile(f.getPath(), o);
     }
 
     /** 放大看用的大图，最长边不超过 2000 */

@@ -35,6 +35,7 @@ final class Prints {
 
 final class Viewer extends Panel {
     Viewer(Context c, Host h, Gallery g) { super(c, h, 1, 0, 0, 1, 1, 0, 0, 0); }
+    static Sheet of(Context c, Host h, Gallery g) { return new Viewer(c, h, g); }
     @Override void paint(Canvas c) { }
     @Override public void move(int k, long held) { }
     @Override public void click() { }

@@ -419,7 +419,7 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
     public void click() {
         if (over != null) { over.click(); return; }
         if (zone == APPS) { if (shelf.moving()) shelf.drop(); else launch(shelf.tile()); }
-        else if (zone == WALL) { if (!wall.empty()) open(new Viewer(getContext(), this, wall)); }
+        else if (zone == WALL) { if (!wall.empty()) open(Viewer.of(getContext(), this, wall)); }
         else if (bar.at() == TopBar.SWAP) swap();
         else if (bar.at() == TopBar.THEME) { shelf.sink(true); open(new ThemeSheet(getContext(), this)); }
         else center();
