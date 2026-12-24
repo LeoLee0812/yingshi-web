@@ -130,7 +130,7 @@ final class Sleigh {
         c.drawLine(690, 172, 860, 160, q);
         if (!banner.isEmpty()) flag(c, banner, step);
         // 小人先画，雪橇盖住下半身
-        if (kids != null) { c.save(); c.translate(362, 34); c.scale(0.66f, 0.66f); c.drawBitmap(kids, 0, 0, UI.paint()); c.restore(); }
+        if (kids != null) { c.save(); c.translate(362, 6); c.scale(0.66f, 0.66f); c.drawBitmap(kids, 0, 0, UI.paint()); c.restore(); }
         int red = 0xFFD32F3F, dark = 0xFFA01E30, gold = 0xFFF2C14E, deep = 0xFFC98F2B;
         c.save();
         c.translate(366, 138);
