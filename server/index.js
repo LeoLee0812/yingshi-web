@@ -17,7 +17,6 @@ import * as history from './history.js';
 import { buildLegacy, buildLegacyHls } from './legacy.js';
 import * as remote from './remote.js';
 import * as voice from './voice.js';
-import * as screen from './screen.js';
 
 voice.onVoice(remote.toTv);
 
@@ -342,22 +341,6 @@ async function route(req, res) {
     const u = safeUrl(b.url || '');
     if (!u) return json(res, 400, { error: 'bad url' });
     return json(res, 200, startAiSub({ url: u, lang: b.lang || 'auto', from: b.from || 0, title: b.title || '', port: PORT, background: !!b.background }));
-  }
-  // 网页投屏遥控
-  if (p === '/screen') return file(res, 'web/screen.html');
-  if (p === '/api/screen/login' && req.method === 'POST') {
-    if (!screen.ownPage(req)) return json(res, 403, { error: 'origin' });
-    const r = screen.login((await body(req)).code);
-    if (r.cookie) res.setHeader('set-cookie', r.cookie);
-    return json(res, r.cookie ? 200 : 401, { ok: !!r.cookie, error: r.error });
-  }
-  if (p.startsWith('/api/screen/')) {
-    if (!screen.allowed(req)) return json(res, 401, { error: 'code' });
-    if (p === '/api/screen/stream') return screen.stream(req, res, q('size'));
-    if (p === '/api/screen/input' && req.method === 'POST') {
-      if (!screen.ownPage(req)) return json(res, 403, { error: 'origin' });
-      return json(res, 200, { ok: screen.act((await body(req)).do) });
-    }
   }
   if (p === '/api/subs/ai-status') {
     const u = safeUrl(q('u'));
