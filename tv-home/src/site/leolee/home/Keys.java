@@ -7,7 +7,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.media.AudioManager;
+import android.net.NetworkInfo;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -27,7 +29,7 @@ import java.util.concurrent.TimeUnit;
  * - 熄灯听歌时按任意键先亮回来
  * 按键在单独的线程上应声，界面再卡也不耽误：系统只等 500 毫秒，超时就把键又交给固件，
  * 主页键会闪出空壳桌面，「全部应用」键连按会被固件当成长按，而它长按就是自动对焦。
- * 另外：开机后把桌面叫出来、问一次语言、对一次焦、灯开到最亮；到点启动屏保；比心和新照片的弹窗。
+ * 另外：WiFi 连上时设好防断网（Steady）；开机后把桌面叫出来、问一次语言、对一次焦、灯开到最亮；到点启动屏保；比心和新照片的弹窗。
  * 桌面自己的方向键不归它管，原样放过去。
  */
 public class Keys extends AccessibilityService implements Sheet.Host {
@@ -65,6 +67,11 @@ public class Keys extends AccessibilityService implements Sheet.Host {
                     break;
                 case Intent.ACTION_LOCALE_CHANGED: if (!Edition.FAMILY) korean("su 0 sh -c 'kill $(pidof cn.formovie.fengos.settings)'"); break; // 侧边设置栏常驻后台，不会自己换文字，结束它让系统重新拉起
                 case Intent.ACTION_CLOSE_SYSTEM_DIALOGS: if ("screensaver".equals(i.getStringExtra("reason"))) dream(); break; // 没人动到点了，固件只喊自带的屏保
+                case WifiManager.WIFI_STATE_CHANGED_ACTION: if (i.getIntExtra(WifiManager.EXTRA_WIFI_STATE, 0) != WifiManager.WIFI_STATE_ENABLED) Steady.lost(); break;
+                case WifiManager.NETWORK_STATE_CHANGED_ACTION:
+                    NetworkInfo n = i.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO);
+                    if (!Edition.FAMILY && n != null && n.isConnected()) Steady.apply(c);
+                    break;
                 default: booted(); // 待机式关机再开机
             }
         }
@@ -115,7 +122,7 @@ public class Keys extends AccessibilityService implements Sheet.Host {
         });
         pulse.start();
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
-        for (String a : new String[] {Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CLOSE_SYSTEM_DIALOGS, "site.leolee.STICKERS", "site.leolee.THEME", "site.leolee.SWEET", "fengos.intent.action.ACTION_FAST_BOOT"}) f.addAction(a);
+        for (String a : new String[] {Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CLOSE_SYSTEM_DIALOGS, "site.leolee.STICKERS", "site.leolee.THEME", "site.leolee.SWEET", WifiManager.WIFI_STATE_CHANGED_ACTION, WifiManager.NETWORK_STATE_CHANGED_ACTION, "fengos.intent.action.ACTION_FAST_BOOT"}) f.addAction(a);
         registerReceiver(events, f);
         Log.i(UI.TAG, "按键守护挂上了");
         if (!Edition.FAMILY) korean("su 0 sh /data/local/ko/apply.sh 2>&1");
