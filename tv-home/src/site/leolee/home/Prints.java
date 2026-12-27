@@ -23,7 +23,7 @@ import java.util.Random;
 import java.util.TimeZone;
 
 /**
- * 桌面上贴哪几张照片、相纸长什么样。五列一列一张：风景主题全是照片，吉伊卡哇和圣诞夹几张贴纸。
+ * 桌面上贴哪几张照片、相纸长什么样。五列一列一张：风景主题全是照片，吉伊卡哇和节日主题夹几张贴纸。
  * 抽照片像发牌：今天新传的先放两张，其余的全看过一遍才重来。
  * 相纸是统一的细白边圆角卡片，带一层柔和的影子，做好存成小图，下次直接用。都在后台线程叫。
  */
@@ -40,7 +40,7 @@ final class Prints {
         int w, h;        // 卡片本身多大，不算影子
         String when;
         int clip;        // 视频有几秒，0 是照片
-        int trim = -1;   // 圣诞相框的样式，-1 是平常的白边
+        int trim = -1;   // 节日相框的样式（Trim），-1 是平常的白边
     }
 
     private static final Random rnd = new Random();
@@ -50,12 +50,12 @@ final class Prints {
     /** 这一桌放哪些。next = 换一批；照片被删掉了也会自动换 */
     static List<Print> deal(Context c, int theme, boolean next) {
         SharedPreferences sp = Store.sp(c);
-        if (!Theme.christmas()) { File[] old = new File(c.getCacheDir(), "prints-xmas").listFiles(); if (old != null) for (File f : old) f.delete(); } // 过了圣诞，带相框的那批用不上了
+        for (int s : new int[] {Theme.XMAS, Theme.NEWYEAR}) if (Theme.season() != s) { File[] old = framed(c, s).listFiles(); if (old != null) for (File f : old) f.delete(); } // 过了节，带相框的那批用不上了
         List<File> got = new ArrayList<>();
         String saved = sp.getString("deal" + theme, "");
         if (!next && !saved.isEmpty()) for (String s : saved.split("\\|")) { File f = new File(s); if (f.exists()) got.add(f); else { got.clear(); break; } }
         if (got.isEmpty()) {
-            String[] orders = theme == Theme.SCENE ? new String[] {"PPPPP"} : theme == Theme.XMAS ? new String[] {"PPSPP", "PSPPP", "PPPSP"} : new String[] {"PSPSP", "SPPSP", "PSPPS"};
+            String[] orders = theme == Theme.SCENE ? new String[] {"PPPPP"} : theme == Theme.XMAS || theme == Theme.NEWYEAR ? new String[] {"PPSPP", "PSPPP", "PPPSP"} : new String[] {"PSPSP", "SPPSP", "PSPPS"};
             String order = orders[rnd.nextInt(orders.length)], kind = theme == Theme.XMAS && rnd.nextBoolean() ? "xmas" : "chiikawa";
             int n = 0;
             for (char k : order.toCharArray()) if (k == 'P') n++;
@@ -76,12 +76,15 @@ final class Prints {
             else {
                 p.when = site.leolee.shared.When.of(f.getName(), Lang.korean());
                 p.clip = Clips.seconds(c, stem(f));
-                if (theme == Theme.XMAS) p.trim = out.size() % Trim.KINDS;
+                if (theme == Theme.XMAS || theme == Theme.NEWYEAR) p.trim = (theme == Theme.NEWYEAR ? Trim.KINDS : 0) + out.size() % Trim.KINDS;
             }
             out.add(p);
         }
         return out;
     }
+
+    /** 带节日相框的相纸存在哪 */
+    private static File framed(Context c, int theme) { return new File(c.getCacheDir(), theme == Theme.NEWYEAR ? "prints-newyear" : "prints-xmas"); }
 
     /** 全部能上桌面的照片：精裁过的优先，其余用相册里的；长截图做成卡片是根细条，不放 */
     private static List<File> all(Context c) {
@@ -176,8 +179,8 @@ final class Prints {
             if (p.gift) p.pic = GiftBox.icon();
             else if (p.egg) { p.pic = sticker(p.file); }
             else {
-                boolean xmas = p.trim >= 0;
-                File dir = new File(c.getCacheDir(), xmas ? "prints-xmas" : "prints"), f = new File(dir, stem(p.file) + "-" + p.file.length() + (xmas ? "-t" + p.trim + "-1.webp" : "-2.webp"));
+                boolean trim = p.trim >= 0;
+                File dir = trim ? framed(c, p.trim >= Trim.KINDS ? Theme.NEWYEAR : Theme.XMAS) : new File(c.getCacheDir(), "prints"), f = new File(dir, stem(p.file) + "-" + p.file.length() + (trim ? "-t" + p.trim + "-1.webp" : "-2.webp"));
                 p.pic = f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
                 if (p.pic == null) {
                     p.pic = card(p.file, p.trim);

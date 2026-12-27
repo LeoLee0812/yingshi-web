@@ -11,11 +11,11 @@ import android.graphics.Shader;
 import java.util.Random;
 
 /**
- * 圣诞主题的相框，五列一列一种：拐杖糖、松枝、红丝带、圣诞帽、小彩灯。
+ * 节日主题的相框，五列一列一种。圣诞是拐杖糖、松枝、红丝带、圣诞帽、小彩灯；元旦是回纹、灯笼、祥云、中国结、铜钱。
  * 直接画进相纸那张图里，显示时不多花一点力气。装饰只往外伸到影子边（Prints.M）以内，照片的位置不变，放大时才对得上。
  */
 final class Trim {
-    static final int KINDS = 5;
+    static final int KINDS = 5; // 每个节五种，元旦的接在后面，从 5 开始
     private static final int RED = 0xFFD8263C, DARK = 0xFF9E1527, GOLD = 0xFFF3C65A;
     private static final int[] BULB = {0xFFFF5A4F, 0xFFFFC94D, 0xFF5AD27A, 0xFF5AB4FF, 0xFFFF8AC4};
 
@@ -28,7 +28,12 @@ final class Trim {
             case 1: pine(c, card); break;
             case 2: ribbon(c, card); break;
             case 3: border(c, card, 0xFFC92A3E, 5); hat(c, card.left + 24, card.top + 20); break;
-            default: lights(c, card);
+            case 4: lights(c, card); break;
+            case 5: border(c, card, RED, 9); fret(c, card); break;
+            case 6: border(c, card, RED, 7); inner(c, card, 7); hang(c, card.left + 14, card.top - 22); hang(c, card.right - 14, card.top - 22); break;
+            case 7: border(c, card, GOLD, 5); cloud(c, card.left + 34, card.bottom - 4, 1); cloud(c, card.right - 34, card.bottom - 4, -1); cloud(c, card.right - 30, card.top + 14, -1); break;
+            case 8: border(c, card, RED, 7); inner(c, card, 7); knot(c, card.centerX(), card.top - 2); break;
+            default: border(c, card, RED, 9); coins(c, card);
         }
     }
 
@@ -47,6 +52,104 @@ final class Trim {
         r.inset(w / 2, w / 2);
         c.drawRoundRect(r, Prints.R - w / 2, Prints.R - w / 2, stroke(color, w));
     }
+
+    // ---------- 元旦 ----------
+
+    /** 红边里面那道细金线 */
+    private static void inner(Canvas c, RectF card, float in) {
+        RectF r = new RectF(card);
+        r.inset(in, in);
+        c.drawRoundRect(r, Prints.R - in, Prints.R - in, stroke(GOLD, 2.4f));
+    }
+
+    /** 四个角的回纹 */
+    private static void fret(Canvas c, RectF card) {
+        inner(c, card, 9);
+        for (int i = 0; i < 4; i++) {
+            c.save();
+            c.translate(i % 2 == 0 ? card.left : card.right, i < 2 ? card.top : card.bottom);
+            c.scale(i % 2 == 0 ? 1 : -1, i < 2 ? 1 : -1);
+            Path in = new Path();
+            in.addRoundRect(-2, -2, 60, 60, new float[] {Prints.R + 2, Prints.R + 2, 0, 0, 14, 14, 0, 0}, Path.Direction.CW);
+            c.drawPath(in, fill(0xFFC4202F));
+            Path a = new Path();
+            a.moveTo(56, 12); a.lineTo(12, 12); a.lineTo(12, 48); a.lineTo(46, 48); a.lineTo(46, 24); a.lineTo(24, 24); a.lineTo(24, 37); a.lineTo(35, 37);
+            Paint p = stroke(GOLD, 4.5f);
+            p.setStrokeCap(Paint.Cap.SQUARE);
+            p.setStrokeJoin(Paint.Join.MITER);
+            c.drawPath(a, p);
+            c.restore();
+        }
+    }
+
+    /** 角上挂一只小灯笼，(x, y) 是挂点 */
+    private static void hang(Canvas c, float x, float y) {
+        android.graphics.Bitmap b = Lantern.make(3, null);
+        Paint g = UI.paint();
+        g.setShader(new RadialGradient(x, y + 34, 46, 0x80FF6A3A, 0x00FF6A3A, Shader.TileMode.CLAMP));
+        c.drawCircle(x, y + 34, 46, g);
+        c.drawBitmap(b, x - b.getWidth() / 2f, y, UI.paint());
+        b.recycle();
+    }
+
+    /** 一朵祥云，红底金边，side 是朝哪边 */
+    private static void cloud(Canvas c, float x, float y, int side) {
+        c.save();
+        c.translate(x, y);
+        c.scale(side, 1);
+        float[][] puff = {{-28, 0, 17}, {-6, -13, 22}, {20, -3, 18}, {42, 5, 11}};
+        for (float[] o : puff) c.drawCircle(o[0], o[1], o[2] + 3, fill(GOLD));
+        c.drawRoundRect(-48, 2, 64, 21, 10, 10, fill(GOLD));
+        for (float[] o : puff) c.drawCircle(o[0], o[1], o[2], fill(0xFFD8303A));
+        c.drawRoundRect(-45, 4, 61, 18, 7, 7, fill(0xFFD8303A));
+        for (int i = 0; i < 3; i++) { // 卷进去的云纹
+            float px = puff[i][0], py = puff[i][1], r = puff[i][2];
+            Path a = new Path();
+            for (int k = 0; k <= 36; k++) {
+                double t = Math.PI + k * Math.PI / 12;
+                float q = r * (0.78f - 0.64f * k / 36), ax = px + q * (float) Math.cos(t), ay = py + q * (float) Math.sin(t);
+                if (k == 0) a.moveTo(ax, ay); else a.lineTo(ax, ay);
+            }
+            c.drawPath(a, stroke(0xFFFFDF92, 2.4f));
+        }
+        c.restore();
+    }
+
+    /** 中国结：斜着的方结，两边小耳朵，底下一把流苏 */
+    private static void knot(Canvas c, float x, float y) {
+        c.save();
+        c.translate(x, y);
+        Paint cord = stroke(RED, 5);
+        c.drawLine(0, 26, 0, 40, cord);
+        for (int i = -2; i <= 2; i++) c.drawLine(i * 1.5f, 44, i * 3.2f, 70, stroke(i % 2 == 0 ? RED : DARK, 3));
+        c.drawRoundRect(-6, 37, 6, 46, 3, 3, fill(GOLD));
+        c.rotate(45);
+        for (int i = -1; i <= 1; i++) for (int s = -1; s <= 1; s += 2) {
+            c.drawOval(i * 11 - 6, s * 21 - 8, i * 11 + 6, s * 21 + 8, stroke(RED, 4.5f));
+            c.drawOval(s * 21 - 8, i * 11 - 6, s * 21 + 8, i * 11 + 6, stroke(RED, 4.5f));
+        }
+        c.drawRoundRect(-19, -19, 19, 19, 5, 5, fill(DARK));
+        for (int i = -1; i <= 1; i++) { c.drawLine(-16, i * 11, 16, i * 11, stroke(0xFFEB4450, 6)); c.drawLine(i * 11, -16, i * 11, 16, stroke(RED, 6)); }
+        c.drawRoundRect(-19, -19, 19, 19, 5, 5, stroke(GOLD, 2.4f));
+        c.restore();
+    }
+
+    /** 沿边一圈铜钱 */
+    private static void coins(Canvas c, RectF card) {
+        PathMeasure m = new PathMeasure(edge(card, 5), true);
+        float[] at = new float[2], dir = new float[2];
+        float len = m.getLength();
+        int n = Math.round(len / 74);
+        for (int i = 0; i < n; i++) {
+            m.getPosTan(len * (i + 0.5f) / n, at, dir);
+            c.drawCircle(at[0], at[1], 13, fill(0xFF9A6414));
+            c.drawCircle(at[0], at[1], 11.5f, fill(GOLD));
+            c.drawCircle(at[0], at[1], 8.6f, stroke(0xFFB9811F, 1.6f));
+            c.drawRect(at[0] - 3.4f, at[1] - 3.4f, at[0] + 3.4f, at[1] + 3.4f, fill(0xFFA81C2B));
+        }
+    }
+
+    // ---------- 圣诞 ----------
 
     /** 红白斜条的边 */
     private static void candy(Canvas c, RectF card) {

@@ -12,5 +12,7 @@ final class Theme {
 
     static void pick(Context c, int n) { }
 
-    static boolean festive(Context c) { return false; }
+    static boolean decorated(Context c) { return false; }
+
+    static String wish(Context c) { return ""; }
 }

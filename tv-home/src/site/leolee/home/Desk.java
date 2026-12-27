@@ -258,11 +258,12 @@ final class Desk extends FrameLayout implements Remote.Target, Sheet.Host {
         paper(false);
         photos(false);
         festive();
+        clock.invalidate(); // 元旦主题多一句倒数
         listed = "";
         apps(); // 影视的封面跟着主题走
     }
 
-    void festive() { snow.run(awake && Theme.now(getContext()) == Theme.XMAS && Theme.festive(getContext())); }
+    void festive() { snow.run(awake && Theme.decorated(getContext())); }
 
     /** 停在桌面上时隔一阵干点杂活：到半小时换一批，看看云端、天气、必应 */
     private final Runnable chores = new Runnable() {

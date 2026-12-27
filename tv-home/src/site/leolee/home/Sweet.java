@@ -24,7 +24,7 @@ import site.leolee.shared.Love;
  * 甜的那几样，都是临时挂上去、放完自己撤掉的盖层：
  * - 比心：满屏往上飘爱心，中间写谁比的，点得越多飘得越多（Hearts）
  * - 有人往群里发照片：右下角像灵动岛一样，从一个小黑点弹开成胶囊，露出照片和名字，停几秒再缩回去（Island）
- * - 圣诞零点：倒数、烟花和想说的话（Midnight）
+ * - 圣诞和元旦零点：倒数、烟花和想说的话（Midnight）
  * - 节点那天第一次回桌面：撒一阵彩纸（Hearts 的彩纸模式）
  */
 class Sweet {
@@ -36,7 +36,7 @@ class Sweet {
 
     Sweet(AccessibilityService c) { ctx = c; ui.post(watch); }
 
-    // ---------- 圣诞零点 ----------
+    // ---------- 圣诞和元旦零点 ----------
 
     /** 盯着钟：最多一分钟看一次，快到了就掐准。待机时计时会停，所以不能一次睡到底 */
     private final Runnable watch = new Runnable() {
@@ -49,7 +49,7 @@ class Sweet {
 
     private boolean lit() { return ((android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE)).isInteractive() && !Lamp.get(ctx).dark(); }
 
-    /** 零点那会儿没开机：圣诞当天第一次回桌面补放。等几秒，开机的语言页会先盖上来，那就留到下次 */
+    /** 零点那会儿没开机：当天第一次回桌面补放。等几秒，开机的语言页会先盖上来，那就留到下次 */
     private final Runnable late = this::late;
 
     private void late() {
@@ -63,7 +63,7 @@ class Sweet {
         if (midnight != null) Overlay.remove(ctx, midnight);
         Midnight v = new Midnight(ctx, lead);
         midnight = v;
-        android.util.Log.i(UI.TAG, "圣诞零点开演，倒数 " + lead + " 毫秒");
+        android.util.Log.i(UI.TAG, "零点开演，倒数 " + lead + " 毫秒");
         if (Overlay.add(ctx, v)) ui.postDelayed(() -> { if (midnight == v) { Overlay.remove(ctx, v); midnight = null; } }, v.life());
     }
 

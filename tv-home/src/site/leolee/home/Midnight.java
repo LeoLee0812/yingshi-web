@@ -24,8 +24,8 @@ import org.json.JSONObject;
 import site.leolee.shared.Love;
 
 /**
- * 圣诞零点：倒数十秒，然后放烟花、飘爱心，中间一行行浮出想说的话，放完自己撤掉。
- * 话写在投影仪的 files/xmas.json 里，不进仓库：{"lines":[{"t":"文字","size":58,"pink":true}]}。
+ * 圣诞和元旦零点：倒数十秒，然后放烟花、飘爱心，中间一行行浮出想说的话，放完自己撤掉。
+ * 话写在投影仪的 files/xmas.json（元旦是 newyear.json，没有就只放祝福）里，不进仓库：{"lines":[{"t":"文字","size":58,"pink":true}]}。
  * 显卡弱：火花全是同几张小图，字先画成图；火花位置按时间直接算，掉帧也不会乱。
  */
 final class Midnight extends View {
@@ -45,11 +45,13 @@ final class Midnight extends View {
     private final long zero; // 零点对应的 uptimeMillis
     private MediaPlayer music;
     private boolean counted;
+    private final boolean year = !xmas(); // 元旦那场
 
     /** lead 是离零点还有几毫秒，0 就跳过倒数 */
     Midnight(Context c, long lead) {
         super(c);
         zero = SystemClock.uptimeMillis() + lead;
+        String y = key(c).replace("ny", "");
         for (int i = 0; i < glow.length; i++) glow[i] = dot(COLOR[i]);
         heart = Sweet.heartBitmap(72, 0xFFFF9DB8, 0xFFF4547A);
         Random r = new Random();
@@ -74,15 +76,17 @@ final class Midnight extends View {
         }
         for (int i = 0; i < HEARTS; i++) { hx[i] = r.nextFloat() * UI.W; hv[i] = 130 + r.nextFloat() * 110; hz[i] = 0.5f + r.nextFloat() * 0.8f; hp[i] = r.nextFloat() * 6.28f; ht[i] = r.nextFloat() * 14; }
         if (lead > 0) for (int i = 1; i <= COUNT; i++) digits[i] = UI.label(String.valueOf(i), 360, 0xFFFFFFFF, true, UI.W);
-        caption = lead > 0 ? UI.label("크리스마스까지  ·  离圣诞节还有", 50, 0xFFFFE3A8, false, UI.W) : null;
-        lines.add(UI.label("메리 크리스마스 ♥ 圣诞快乐", 96, 0xFFFFE3A8, true, 1800));
-        try {
-            JSONArray a = new JSONObject(new String(Files.readAllBytes(new File(Store.dir(c, "."), "xmas.json").toPath()), StandardCharsets.UTF_8)).getJSONArray("lines");
+        caption = lead > 0 ? UI.label(year ? y + "년까지  ·  离 " + y + " 还有" : "크리스마스까지  ·  离圣诞节还有", 50, 0xFFFFE3A8, false, UI.W) : null;
+        if (year) lines.add(UI.label(y, 210, 0xFFFFD36B, true, 1800));
+        lines.add(UI.label(year ? "새해 복 많이 받아 ♥ 新年快乐" : "메리 크리스마스 ♥ 圣诞快乐", 96, 0xFFFFE3A8, true, 1800));
+        File words = new File(Store.dir(c, "."), year ? "newyear.json" : "xmas.json");
+        if (!year || words.exists()) try {
+            JSONArray a = new JSONObject(new String(Files.readAllBytes(words.toPath()), StandardCharsets.UTF_8)).getJSONArray("lines");
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 lines.add(UI.label(o.getString("t"), o.optInt("size", 54), o.optBoolean("pink") ? 0xFFFFA9C0 : 0xFFFFFFFF, true, 1840));
             }
-        } catch (Exception e) { Log.w(UI.TAG, "圣诞的话没读到，只放祝福", e); }
+        } catch (Exception e) { Log.w(UI.TAG, "零点的话没读到，只放祝福", e); }
     }
 
     /** 从现在起一共要在屏幕上待多久 */
@@ -112,7 +116,7 @@ final class Midnight extends View {
     protected void onDraw(Canvas c) {
         float s = (SystemClock.uptimeMillis() - zero) / 1000f, out = clamp((SHOW - s) / 1.2f);
         c.scale(getWidth() / (float) UI.W, getHeight() / (float) UI.H);
-        c.drawColor(UI.fade(0xFF070B1E, 0.95f * out * (caption != null ? clamp((s + COUNT) / 1.2f) : clamp(s / 0.8f))));
+        c.drawColor(UI.fade(year ? 0xFF24060C : 0xFF070B1E, 0.95f * out * (caption != null ? clamp((s + COUNT) / 1.2f) : clamp(s / 0.8f))));
         if (s < 0) {
             int n = (int) Math.ceil(-s);
             float a = 1 - (-s - (n - 1)); // 这一秒里走了多少
@@ -128,7 +132,7 @@ final class Midnight extends View {
                 float a = s - ht[i], y = 1130 - a * hv[i];
                 if (a > 0 && y > -60) stamp(c, heart, hx[i] + 40 * (float) Math.sin(a * 1.6f + hp[i]), y, hz[i], 0.85f * out);
             }
-            float y = 430;
+            float y = year ? 300 : 430;
             for (int i = 0; i < lines.size(); i++) {
                 Bitmap b = lines.get(i);
                 float a = s - (i == 0 ? 0.3f : 1.4f + i * 1.3f), in = clamp(a / 0.8f), e = 1 - (1 - in) * (1 - in);
@@ -157,14 +161,14 @@ final class Midnight extends View {
         }
     }
 
-    /** 没有别的声音时放那段圣诞音乐，跟着画面一起收 */
+    /** 没有别的声音时放那段节日音乐，跟着画面一起收 */
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
         if (am.isMusicActive()) return;
         try {
-            music = MediaPlayer.create(getContext(), R.raw.christmas, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            music = MediaPlayer.create(getContext(), year ? R.raw.newyear : R.raw.christmas, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(), am.generateAudioSessionId());
             if (music != null) { music.setVolume(0.6f, 0.6f); music.start(); }
         } catch (RuntimeException e) { Log.w(UI.TAG, "零点的音乐放不了", e); }
@@ -178,16 +182,25 @@ final class Midnight extends View {
 
     // ---------- 什么时候放 ----------
 
-    /** 离今年圣诞零点还有几毫秒，过了就是负的 */
+    /** 该轮到圣诞那场了，不然就是元旦 */
+    private static boolean xmas() { Calendar c = Calendar.getInstance(); return c.get(Calendar.MONTH) == Calendar.DECEMBER && c.get(Calendar.DAY_OF_MONTH) <= 26; }
+
+    /** 离零点还有几毫秒，过了就是负的 */
     static long left() {
         Calendar c = Calendar.getInstance();
         long now = c.getTimeInMillis();
-        c.set(c.get(Calendar.YEAR), Calendar.DECEMBER, 25, 0, 0, 0);
+        if (xmas()) c.set(c.get(Calendar.YEAR), Calendar.DECEMBER, 25, 0, 0, 0);
+        else c.set(c.get(Calendar.YEAR) + (c.get(Calendar.MONTH) == Calendar.DECEMBER ? 1 : 0), Calendar.JANUARY, 1, 0, 0, 0);
         c.set(Calendar.MILLISECOND, 0);
         return c.getTimeInMillis() - now;
     }
 
-    private static String year() { return String.valueOf(Calendar.getInstance().get(Calendar.YEAR)); }
-    static boolean seen(Context c) { return year().equals(Store.sp(c).getString("midnight", "")); }
-    static void mark(Context c) { Store.sp(c).edit().putString("midnight", year()).apply(); }
+    /** 哪一场：圣诞是年份，元旦是 ny 加新的那一年 */
+    private static String key(Context c) {
+        Calendar t = Calendar.getInstance();
+        int y = t.get(Calendar.YEAR);
+        return xmas() ? String.valueOf(y) : "ny" + (t.get(Calendar.MONTH) == Calendar.DECEMBER ? y + 1 : y);
+    }
+    static boolean seen(Context c) { return key(c).equals(Store.sp(c).getString("midnight", "")); }
+    static void mark(Context c) { Store.sp(c).edit().putString("midnight", key(c)).apply(); }
 }

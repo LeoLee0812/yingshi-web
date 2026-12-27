@@ -42,12 +42,15 @@ final class Clock extends View {
         float x = 1;
         String d = Lang.date(now);
         c.drawText(d, x, 126, small);
-        if (!Weather.known(getContext())) return;
+        String wish = Theme.wish(getContext());
+        if (!Weather.known(getContext())) { if (!wish.isEmpty()) c.drawText(wish, x + small.measureText(d) + 26, 126, small); return; }
         x += small.measureText(d) + 26;
         UI.icon(c, getContext(), Weather.icon(getContext()), x + 16, 116, 32, p, 0xE6FFFFFF);
         x += 42;
         String place = Store.sp(getContext()).getString(Lang.korean() ? "placeKo" : "place", "");
-        c.drawText(Weather.text(getContext()) + (place.isEmpty() ? "" : "  " + place), x, 126, small);
+        String w = Weather.text(getContext()) + (place.isEmpty() ? "" : "  " + place);
+        c.drawText(w, x, 126, small);
+        if (!wish.isEmpty()) c.drawText(wish, x + small.measureText(w) + 26, 126, small);
     }
 
     @Override public boolean hasOverlappingRendering() { return false; }

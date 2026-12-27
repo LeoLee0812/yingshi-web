@@ -13,7 +13,7 @@ import java.io.File;
 
 /**
  * 选主题：底部升起一块磨砂面板，一排封面。左右挑的时候后面的桌面跟着换壁纸，看到什么就是什么；
- * 确认用上，返回换回原来那套。圣诞主题多一个开关：飘雪、彩灯和音乐要不要。
+ * 确认用上，返回换回原来那套。节日主题多一个开关：飘落的雪花金箔、彩灯灯笼和音乐要不要。
  */
 final class ThemeSheet extends Panel {
     private static final float X = 60, Y = 640, H = 396, ROUND = 62, CW = 372, CH = 209, GAP = 44;
@@ -69,7 +69,7 @@ final class ThemeSheet extends Panel {
     @Override
     public void move(int k, long held) {
         if (closing || k != KeyEvent.KEYCODE_DPAD_LEFT && k != KeyEvent.KEYCODE_DPAD_RIGHT) return;
-        int n = at + (k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1), max = christmas() ? ids.length : ids.length - 1;
+        int n = at + (k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1), max = holiday() ? ids.length : ids.length - 1;
         if (n < 0 || n > max) return;
         at = n;
         glide();
@@ -77,7 +77,7 @@ final class ThemeSheet extends Panel {
         UI.main.postDelayed(look, 260); // 停一下再换，快速划过去不折腾
     }
 
-    private boolean christmas() { for (int i : ids) if (i == Theme.XMAS) return true; return false; }
+    private boolean holiday() { for (int i : ids) if (i == Theme.XMAS || i == Theme.NEWYEAR) return true; return false; }
 
     @Override
     public void click() {
@@ -111,7 +111,7 @@ final class ThemeSheet extends Panel {
         int use = Theme.now(getContext());
         for (int i = 0; i < ids.length; i++) if (i != at) card(c, i, ids[i] == use);
         if (at < ids.length) card(c, at, ids[at] == use); // 选中的最后画，压在旁边上面
-        if (christmas()) decor(c);
+        if (holiday()) decor(c);
     }
 
     private void card(Canvas c, int i, boolean use) {
@@ -147,11 +147,11 @@ final class ThemeSheet extends Panel {
         p.setColor(UI.fade(0xFFFFFFFF, 0.12f + 0.88f * g));
         c.drawRoundRect(r, 46, 46, p);
         int ink = g > 0.5f ? 0xFF1C1A20 : 0xFFFFFFFF;
-        UI.icon(c, getContext(), R.drawable.ic_snowflake, x + 50, y + 46, 38, p, ink);
+        UI.icon(c, getContext(), Theme.season() == Theme.NEWYEAR ? R.drawable.ic_sparkles : R.drawable.ic_snowflake, x + 50, y + 46, 38, p, ink);
         text.setTextAlign(Paint.Align.LEFT);
         text.setTextSize(27);
         text.setColor(ink);
-        c.drawText(Lang.t("圣诞装饰", "장식"), x + 84, y + 56, text);
+        c.drawText(Lang.t("节日装饰", "장식"), x + 84, y + 56, text);
         // 开关
         float sx = x + w - 104, sy = y + 24;
         p.setColor(on ? 0xFF35C759 : g > 0.5f ? 0x33000000 : 0x40FFFFFF);
