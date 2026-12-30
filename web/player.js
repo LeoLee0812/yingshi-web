@@ -32,7 +32,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // root 播放器容器；t 文案；store 本地存储；eps() 返回 { labels, cur }；go(i) 切到第 i 集；
 // info() 返回 { title, cover } 给系统的「正在播放」用；onShow(shown) 控制条显隐时通知；
-// en 是学英语讲解栏（enpanel.js），有它时 S 改成截图讲解、E 开关讲解栏、Esc 收起讲解栏
+// en 是学英语讲解栏（enpanel.js），有它时 Q 截图讲解、E 开关讲解栏、Esc 收起讲解栏（S 仍是截图进剪贴板）
 export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en }) {
   const ac = new AbortController();
   const on = (el, ev, fn, opt = {}) => el.addEventListener(ev, fn, { signal: ac.signal, ...opt });
@@ -53,7 +53,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
         <div class="bp-pop bp-eps"><button type="button" class="bp-btn bp-txt">${t.eps}</button><div class="bp-menu bp-eplist"></div></div>
         <div class="bp-pop bp-rate"><button type="button" class="bp-btn bp-txt">${t.speed}</button><div class="bp-menu">${RATES.map((r) => `<button type="button" data-r="${r}">${r.toFixed(r % 0.5 ? 2 : 1)}x</button>`).join('')}</div></div>
         <div class="bp-pop bp-vol"><button type="button" class="bp-btn" aria-label="${t.mute}">${ICON.vol}</button><div class="bp-menu"><b></b><div class="bp-vrail"><i></i></div></div></div>
-        ${btn('bp-shot', ICON.shot, `${en ? '截图讲解' : t.shot} (S)`)}
+        ${btn('bp-shot', ICON.shot, `${t.shot} (S)`)}
         ${document.pictureInPictureEnabled ? btn('bp-pip', ICON.pip, t.pip) : ''}
         ${btn('bp-web', ICON.web, t.webFs)}${btn('bp-fs', ICON.fs, t.fullscreen)}
       </div>
@@ -221,7 +221,6 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
 
   // ---------- 截图：按片源原始分辨率抓当前这一帧，放进剪贴板 ----------
   async function shot() {
-    if (en?.shot()) return;
     if (!video.videoWidth || video.readyState < 2) return;
     try {
       const c = document.createElement('canvas');
@@ -364,7 +363,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
 
   // ---------- 键盘 ----------
   // 空格暂停；左右 5 秒，长按右键 2 倍速；上下音量（点过播放器或全屏时，否则留给页面滚动）；
-  // F 全屏、M 静音、S 截图；[ ] 切集；F7 上一集、F8/F9 下一集（要按住 fn，直接按走上面的媒体键）
+  // F 全屏、M 静音、S 截图、Q 截图讲解（有讲解栏时）、E 开关讲解栏；[ ] 切集；F7 上一集、F8/F9 下一集（要按住 fn，直接按走上面的媒体键）
   let active = false; // 最后一次点的是不是播放器
   let holding = false; // 正在长按右键 2 倍速
   let wasPaused = false; // 长按前是暂停的：按住时播，松开再停回去
@@ -398,7 +397,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
     KeyF: (e) => { if (!e.repeat) fs(); },
     KeyS: (e) => { if (!e.repeat) shot(); },
     KeyM: (e) => { if (!e.repeat) mute(true); },
-    ...(en ? { KeyE: (e) => { if (!e.repeat) en.toggle(); } } : {}),
+    ...(en ? { KeyQ: (e) => { if (!e.repeat) en.shot(); }, KeyE: (e) => { if (!e.repeat) en.toggle(); } } : {}),
     BracketLeft: (e) => { if (!e.repeat) step(-1); },
     BracketRight: (e) => { if (!e.repeat) step(1); },
   };

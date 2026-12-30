@@ -348,7 +348,7 @@ async function watch(params) {
   const P = (player = { video, save, hls: null, stallTimer: 0, subPoll: 0 });
   if (TV) tvPlayer(P, title);
   else {
-    // 中文版在本机打开时：按 S 截图，右侧栏大模型讲解台词
+    // 中文版在本机打开时：按 Q 截图，右侧栏大模型讲解台词
     if (LANG === 'zh' && enPanelOk()) {
       P.en = enPanel({
         video, root: $('.player'),

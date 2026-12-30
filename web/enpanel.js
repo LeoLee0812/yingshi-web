@@ -1,4 +1,4 @@
-// 看剧学英语讲解栏：按 S 截下当前画面，服务端认出字幕交给大模型讲解，右侧栏流式显示，可以接着追问；
+// 看剧学英语讲解栏：按 Q 截下当前画面，服务端认出字幕交给大模型讲解，右侧栏流式显示，可以接着追问；
 // Shift+E「收工」：模型把这一段整理成笔记记进英语学习记录。栏放在播放器容器里，全屏、网页全屏也看得见
 // 只在本机打开时可用（服务端会写学习记录、推送仓库，局域网别的设备不给用）
 
@@ -46,12 +46,12 @@ export function enPanel({ video, root, ctx, cue }) {
   el.className = 'enp';
   el.setAttribute('aria-label', '台词讲解');
   el.innerHTML = `<header class="enp-h">
-      <b>台词讲解</b><span class="enp-tip">S 截图 · E 收起 · ⇧E 收工</span>
+      <b>台词讲解</b><span class="enp-tip">Q 讲解 · E 收起 · ⇧E 收工</span>
       <button type="button" class="enp-btn enp-end" title="把这一段讲过的内容整理进英语学习记录（Shift+E）">收工</button>
       <button type="button" class="enp-btn enp-clear" title="不记录，清空重新开始">清空</button>
       <button type="button" class="enp-x" aria-label="收起">×</button>
     </header>
-    <div class="enp-list"><p class="enp-empty">看到不懂的台词按 <kbd>S</kbd>，这里自动讲解。</p></div>
+    <div class="enp-list"><p class="enp-empty">看到不懂的台词按 <kbd>Q</kbd>，这里自动讲解。</p></div>
     <form class="enp-ask"><textarea rows="1" placeholder="追问，比如：out there 还能怎么用？（Enter 发送）"></textarea></form>`;
   root.append(el);
   const $ = (s) => el.querySelector(s);
@@ -187,7 +187,7 @@ export function enPanel({ video, root, ctx, cue }) {
     clearArm = 0;
     b.textContent = '清空';
     await fetch('/api/en/reset', { method: 'POST' }).catch(() => {});
-    list.innerHTML = '<p class="enp-empty">已清空。看到不懂的台词按 <kbd>S</kbd>。</p>';
+    list.innerHTML = '<p class="enp-empty">已清空。看到不懂的台词按 <kbd>Q</kbd>。</p>';
   });
   // 栏里的点击和滚动别传给播放器（不然会叫出控制条、点一下暂停）
   ['pointerdown', 'click', 'dblclick', 'wheel'].forEach((ev) => on(el, ev, (e) => e.stopPropagation()));

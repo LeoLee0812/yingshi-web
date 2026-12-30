@@ -1,4 +1,4 @@
-// 看剧学英语讲解栏：播放页按 S 截图 → 本机 Vision 认出画面上的中英字幕 → 大模型讲解，流式回到右侧栏；
+// 看剧学英语讲解栏：播放页按 Q 截图 → 本机 Vision 认出画面上的中英字幕 → 大模型讲解，流式回到右侧栏；
 // 可以接着追问。按 Shift+E「收工」：模型把这一段讲过的整理成笔记，直接调 en-notes 的 add.mjs 记进英语学习记录并推送。
 // 模型走 Nine 中转的 deepseek-v4.1-flash（.env.local 里 NINE_API_KEY / NINE_API_BASE）。只给本机用
 import { execFile } from 'node:child_process';
@@ -30,7 +30,7 @@ function env() {
   return { key: g('NINE_API_KEY'), base: g('NINE_API_BASE') || 'https://plan.ninecompute.com/v1', model: g('YS_EN_MODEL') || 'deepseek-v4.1-flash' };
 }
 
-const SYSTEM = `你在用户本地影视站的「看剧学英语」右侧讲解栏里。用户（词汇量约 8000）边看美剧边按 S 截图，你收到的是片名集数、播放时刻和从画面上认出来的字幕（通常中英双语；中文是字幕组意译，和英文不逐字对应很正常；OCR 偶有错字，直接按正确的写，不要提识别问题）。
+const SYSTEM = `你在用户本地影视站的「看剧学英语」右侧讲解栏里。用户（词汇量约 8000）边看美剧边按 Q 截图，你收到的是片名集数、播放时刻和从画面上认出来的字幕（通常中英双语；中文是字幕组意译，和英文不逐字对应很正常；OCR 偶有错字，直接按正确的写，不要提识别问题）。
 回复直接显示在窄侧栏里：简体中文，紧凑，不寒暄，不要大标题。截图讲解的格式：
 1. 第一行：英文原句 + 中文意思
 2. 拆开讲重点词组或句式：意思、语气、近义说法对比，各给 1 个例句
@@ -210,7 +210,7 @@ export async function handle(req, res, p) {
     // 字幕间隙截到的空画面：不调模型（看图它会编剧情），让用户往回一点再截
     if (!/[a-z]{2}/i.test(item.sub)) {
       fs.rmSync(file, { force: true });
-      send({ d: '这一帧没认出英文字幕，按 ← 往回一点、等字幕出来再按 S。' });
+      send({ d: '这一帧没认出英文字幕，按 ← 往回一点、等字幕出来再按 Q。' });
       send({ done: true });
       res.end();
       return;
