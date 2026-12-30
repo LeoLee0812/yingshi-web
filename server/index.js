@@ -17,6 +17,7 @@ import * as history from './history.js';
 import { buildLegacy, buildLegacyHls } from './legacy.js';
 import * as remote from './remote.js';
 import * as voice from './voice.js';
+import * as en from './en.js';
 
 voice.onVoice(remote.toTv);
 
@@ -31,7 +32,7 @@ const isPrivate = (ip) => PRIVATE_IP.test(String(ip || '').replace(/^::ffff:/, '
 
 const FILES = {
   '/': 'web/index.html', '/ko': 'web/index.html', '/index.html': 'web/index.html',
-  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/player.js': 'web/player.js', '/style.css': 'web/style.css', '/tv.css': 'web/tv.css', '/remote': 'web/remote.html', '/start': 'web/start.html', '/favicon.svg': 'web/favicon.svg',
+  '/app.js': 'web/app.js', '/i18n.js': 'web/i18n.js', '/player.js': 'web/player.js', '/enpanel.js': 'web/enpanel.js', '/style.css': 'web/style.css', '/tv.css': 'web/tv.css', '/remote': 'web/remote.html', '/start': 'web/start.html', '/favicon.svg': 'web/favicon.svg',
   '/vendor/hls.min.js': 'node_modules/hls.js/dist/hls.min.js',
 };
 const DIRS = {
@@ -186,6 +187,8 @@ async function route(req, res) {
     return res.end(await buildLegacyHls());
   }
   if (p === '/api/config') return json(res, 200, { enStudy: EN_STUDY });
+  // 看剧按 S 截图，右侧栏 Claude Code 讲解（只给本机）
+  if (p.startsWith('/api/en/')) return en.handle(req, res, p);
   // 电视 App 开机报一下自己的内核版本，方便排查
   // 手机扫码输入片名 → 推给电视
   if (p === '/api/remote/events') return remote.events(req, res, q('role'));

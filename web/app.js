@@ -1,6 +1,7 @@
 // 前端：hash 路由的单页应用（首页 / 搜索 / 播放 / 韩国经典片）
 import { T } from './i18n.js';
 import { deskPlayer } from './player.js';
+import { enPanel, enPanelOk } from './enpanel.js';
 
 const LANG = location.pathname.startsWith('/ko') ? 'ko' : 'zh';
 // 电视模式：投影仪 App（UA 带 YingshiTV）或链接带 ?tv，用遥控器方向键操作
@@ -249,6 +250,7 @@ function destroyPlayer() {
   clearTimeout(player.stallTimer);
   clearInterval(player.subPoll);
   player.ui?.destroy();
+  player.en?.destroy();
   player = null;
 }
 
@@ -346,7 +348,16 @@ async function watch(params) {
   const P = (player = { video, save, hls: null, stallTimer: 0, subPoll: 0 });
   if (TV) tvPlayer(P, title);
   else {
+    // 中文版在本机打开时：按 S 截图，右侧栏大模型讲解台词
+    if (LANG === 'zh' && enPanelOk()) {
+      P.en = enPanel({
+        video, root: $('.player'),
+        ctx: () => ({ title: m.name, ep: opts[oi].eps.length > 1 ? epLabel(opts[oi].eps[ep].name, ep) : '', at: new Date((video.currentTime || 0) * 1000).toISOString().slice(11, 19).replace(/^00:/, '') }),
+        cue: () => { const c = $('.burnmask:not([hidden]) .en-cue'); return c ? c.textContent.trim() : ''; },
+      });
+    }
     P.ui = deskPlayer({
+      en: P.en,
       video, root: $('.player'), t, store,
       eps: () => ({ labels: opts[oi].eps.map((e, i) => epLabel(e.name, i)), cur: ep }),
       go: (i) => { tried.clear(); load(oi, i, 0); P.ui.hint(epLabel(opts[oi].eps[i].name, i), 1500); },
@@ -483,8 +494,8 @@ async function watch(params) {
     function placeMask() {
       const vw = video.videoWidth;
       const vh = video.videoHeight;
-      const W = playerEl.clientWidth;
-      const H = playerEl.clientHeight;
+      const W = video.clientWidth; // 讲解栏打开时视频只占左边
+      const H = video.clientHeight;
       if (!vw || !vh || !W || !H) return;
       const k = Math.min(W / vw, H / vh);
       const w = vw * k;
@@ -505,7 +516,7 @@ async function watch(params) {
       cueEl.textContent = track ? [...(track.activeCues || [])].map((c) => c.text.replace(/\n(?!-)/g, ' ')).join('\n') : '';
     }
     if (en) {
-      new ResizeObserver(placeMask).observe(playerEl);
+      new ResizeObserver(placeMask).observe(video);
       video.addEventListener('loadedmetadata', placeMask);
     }
     const offKey = `ys.off.${key}`;

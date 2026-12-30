@@ -31,8 +31,9 @@ const clock = (x) => {
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // root 播放器容器；t 文案；store 本地存储；eps() 返回 { labels, cur }；go(i) 切到第 i 集；
-// info() 返回 { title, cover } 给系统的「正在播放」用；onShow(shown) 控制条显隐时通知
-export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
+// info() 返回 { title, cover } 给系统的「正在播放」用；onShow(shown) 控制条显隐时通知；
+// en 是学英语讲解栏（enpanel.js），有它时 S 改成截图讲解、E 开关讲解栏、Esc 收起讲解栏
+export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en }) {
   const ac = new AbortController();
   const on = (el, ev, fn, opt = {}) => el.addEventListener(ev, fn, { signal: ac.signal, ...opt });
   const btn = (cls, icon, label) => `<button type="button" class="bp-btn ${cls}" aria-label="${label}" data-tip="${label}">${icon}</button>`;
@@ -52,7 +53,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
         <div class="bp-pop bp-eps"><button type="button" class="bp-btn bp-txt">${t.eps}</button><div class="bp-menu bp-eplist"></div></div>
         <div class="bp-pop bp-rate"><button type="button" class="bp-btn bp-txt">${t.speed}</button><div class="bp-menu">${RATES.map((r) => `<button type="button" data-r="${r}">${r.toFixed(r % 0.5 ? 2 : 1)}x</button>`).join('')}</div></div>
         <div class="bp-pop bp-vol"><button type="button" class="bp-btn" aria-label="${t.mute}">${ICON.vol}</button><div class="bp-menu"><b></b><div class="bp-vrail"><i></i></div></div></div>
-        ${btn('bp-shot', ICON.shot, `${t.shot} (S)`)}
+        ${btn('bp-shot', ICON.shot, `${en ? '截图讲解' : t.shot} (S)`)}
         ${document.pictureInPictureEnabled ? btn('bp-pip', ICON.pip, t.pip) : ''}
         ${btn('bp-web', ICON.web, t.webFs)}${btn('bp-fs', ICON.fs, t.fullscreen)}
       </div>
@@ -220,6 +221,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
 
   // ---------- 截图：按片源原始分辨率抓当前这一帧，放进剪贴板 ----------
   async function shot() {
+    if (en?.shot()) return;
     if (!video.videoWidth || video.readyState < 2) return;
     try {
       const c = document.createElement('canvas');
@@ -396,6 +398,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
     KeyF: (e) => { if (!e.repeat) fs(); },
     KeyS: (e) => { if (!e.repeat) shot(); },
     KeyM: (e) => { if (!e.repeat) mute(true); },
+    ...(en ? { KeyE: (e) => { if (!e.repeat) en.toggle(); } } : {}),
     BracketLeft: (e) => { if (!e.repeat) step(-1); },
     BracketRight: (e) => { if (!e.repeat) step(1); },
   };
@@ -404,6 +407,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow }) {
   KEYS.F9 = KEYS.BracketRight;
   on(document, 'keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing()) return;
+    if (e.code === 'Escape' && en?.isOpen() && !fsEl()) { en.close(); return; }
     if (e.code === 'Escape' && isWeb() && !fsEl()) { webFs(false); return; }
     const fn = KEYS[e.code];
     if (!fn) return;
