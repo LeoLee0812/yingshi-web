@@ -187,7 +187,7 @@ async function route(req, res) {
     return res.end(await buildLegacyHls());
   }
   if (p === '/api/config') return json(res, 200, { enStudy: EN_STUDY });
-  // 看剧按 Q 截图，右侧栏大模型讲解台词（只给本机）
+  // 看剧截图讲解台词（本机及局域网内可用）
   if (p.startsWith('/api/en/')) return en.handle(req, res, p);
   // 电视 App 开机报一下自己的内核版本，方便排查
   // 手机扫码输入片名 → 推给电视

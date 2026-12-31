@@ -49,14 +49,14 @@ npm start                                             # 打开 http://127.0.0.1:
 
 ### 看剧截图讲解（`web/enpanel.js`、`server/en.js`）
 
-中文版在本机（127.0.0.1）打开时，按 Q 暂停并截下当前画面，播放器右边让出一栏讲这句台词：
+中文版在本机或局域网设备（手机 App / 局域网浏览器）打开时，桌面按 Q（或手机点「截图讲解」）暂停并截下当前画面，展开台词讲解栏（桌面与手机横屏在右侧分栏，手机竖屏在视频下方）：
 
 1. 截图存到 `state/en-shots/`，用 macOS 自带的 Vision 认出画面上烧着的中英字幕（`scripts/subocr.swift`，第一次用时自动编译到 `.cache/bin/subocr`，不联网）
-2. 只把认出来的字幕文字、片名集数和时刻发给大模型（不发图，快一倍，也不会照着画面编剧情），流式显示在讲解栏里；这一帧没字幕就提示往回一点再截
-3. 讲解栏底下可以接着追问，上下文是这一段讲过的内容；刷新页面也还在
+2. 只把认出来的字幕文字、片名集数和时刻发给大模型（不发图，快一倍，也不会照着画面编剧情），流式显示在讲解栏里；这一帧没字幕就提示往回一点再截（面板内可直接点「退 3 秒再截」）
+3. 讲解栏底下可以接着追问或查词，上下文是这一段讲过的内容；刷新页面或换设备也还在
 4. Shift+E 或「收工」：模型把这一段整理成笔记，服务端逐条调 `~/personal/en-notes/scripts/add.mjs` 写进英语学习记录并推送，然后清空开新的一段
 
-模型走 OpenAI 兼容接口，在 `.env.local` 里配：`NINE_API_KEY`、`NINE_API_BASE`（默认 `https://plan.ninecompute.com/v1`），模型用 `YS_EN_MODEL` 换（默认 `deepseek-v4.1-flash`，关掉思考）。请求默认走本机代理，代理不通再直连。这些接口只放行本机，局域网别的设备打开看不到讲解栏。
+模型走 OpenAI 兼容接口，在 `.env.local` 里配：`NINE_API_KEY`、`NINE_API_BASE`（默认 `https://plan.ninecompute.com/v1`），模型用 `YS_EN_MODEL` 换（默认 `deepseek-v4.1-flash`，关掉思考）。请求默认走本机代理，代理不通再直连。这些接口只放行本机和局域网私网地址。
 
 ## 登录自启（macOS）
 
@@ -67,6 +67,20 @@ bash scripts/film.sh                        # 确保服务在跑并打开浏览�
 ```
 
 改完代码重启：`launchctl kickstart -k gui/$(id -u)/site.leolee.film`。日志在 `.cache/server.log`。
+
+## 手机 App（`phone-app/`）
+
+和投影仪端独立维护的安卓手机壳（包名 `site.leolee.yingshi.phone`，应用名「影视」）：开机自动扫描局域网 `/24` 网段的 5299 端口找到这台 Mac（扫不到时可手动输入 IP），直接用现代 WebView 打开网页版，不走投影仪的降级脚本，也不会改动投影仪状态。
+
+- **触屏播放器**：单击开关控制条；双击左 / 中 / 右分别快退 5 秒、暂停继续、快进 5 秒；长按画面 2 倍速播放；左右滑拖进度；全屏左 / 右侧上下滑调屏幕亮度与系统音量；全屏自动旋转横屏并避让挖孔；切后台自动暂停保存进度
+- **截图讲解与追问答疑**：竖屏视频下方提供快捷条（截图讲解、-5s、答疑、截图、识图），全屏顶栏也带快捷入口；竖屏在视频下方展开讲解栏，横屏全屏在右侧分栏，软键盘弹出自动顶起输入框
+- **原生截图与识图分享**（`YSPhone` 桥接 + `ShotProvider`）：「截图」把当前视频帧高清存入手机相册 `Pictures/影视截图`；「识图」自动暂停视频并拉起系统分享面板，直接把截图送去豆包、小爱、Google 识图、微信等应用
+
+```bash
+HOST=0.0.0.0 bash scripts/install-launchd.sh   # 服务改为局域网可访问（只放行内网地址）
+bash phone-app/build.sh                         # 不用 Gradle，产物 phone-app/out/yingshi-phone.apk
+adb install -r phone-app/out/yingshi-phone.apk
+```
 
 ## 投影仪 / 电视 App
 

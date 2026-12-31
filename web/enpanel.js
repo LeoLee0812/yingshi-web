@@ -1,6 +1,6 @@
-// 看剧学英语讲解栏：按 Q 截下当前画面，服务端认出字幕交给大模型讲解，右侧栏流式显示，可以接着追问；
-// Shift+E「收工」：模型把这一段整理成笔记记进英语学习记录。栏放在播放器容器里，全屏、网页全屏也看得见
-// 只在本机打开时可用（服务端会写学习记录、推送仓库，局域网别的设备不给用）
+// 看剧学英语讲解栏：截下当前画面，服务端认出字幕交给大模型讲解，侧栏/手机下方流式显示，可以接着追问；
+// Shift+E 或点「收工」：模型把这一段整理成笔记记进英语学习记录。栏放在播放器容器里，全屏、网页全屏也看得见
+// 仅限本机和局域网内网设备使用
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -36,10 +36,10 @@ function md(src) {
   return out.join('');
 }
 
-export const enPanelOk = () => /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+export const enPanelOk = () => /^(127\.0\.0\.1|localhost|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 
-// video 视频元素；root 播放器容器；ctx() 返回 { title, ep, at }；cue() 返回当前英文字幕文字（学英语遮挡条模式才有，没有就空）
-export function enPanel({ video, root, ctx, cue }) {
+// video 视频元素；root 播放器容器；ctx() 返回 { title, ep, at }；cue() 返回当前英文字幕文字；onChange({ open, count, busy }) 状态变化回调
+export function enPanel({ video, root, ctx, cue, onChange }) {
   const ac = new AbortController();
   const on = (el, ev, fn, opt = {}) => el.addEventListener(ev, fn, { signal: ac.signal, ...opt });
   const el = document.createElement('aside');
@@ -47,23 +47,30 @@ export function enPanel({ video, root, ctx, cue }) {
   el.setAttribute('aria-label', '台词讲解');
   el.innerHTML = `<header class="enp-h">
       <b>台词讲解</b><span class="enp-tip">Q 讲解 · E 收起 · ⇧E 收工</span>
+      <button type="button" class="enp-btn enp-shot" title="截当前画面讲解（Q）">截屏</button>
       <button type="button" class="enp-btn enp-end" title="把这一段讲过的内容整理进英语学习记录（Shift+E）">收工</button>
       <button type="button" class="enp-btn enp-clear" title="不记录，清空重新开始">清空</button>
       <button type="button" class="enp-x" aria-label="收起">×</button>
     </header>
-    <div class="enp-list"><p class="enp-empty">看到不懂的台词按 <kbd>Q</kbd>，这里自动讲解。</p></div>
-    <form class="enp-ask"><textarea rows="1" placeholder="追问，比如：out there 还能怎么用？（Enter 发送）"></textarea></form>`;
+    <div class="enp-list"><p class="enp-empty">看到不懂的台词点「截屏」或按 <kbd>Q</kbd>，也可以直接在下面提问查词。</p></div>
+    <form class="enp-ask">
+      <textarea rows="1" placeholder="追问或查词，点发送提问…"></textarea>
+      <button type="submit" class="enp-send">发送</button>
+    </form>`;
   root.append(el);
   const $ = (s) => el.querySelector(s);
   const list = $('.enp-list');
   const ta = $('textarea');
   let busy = false;
+  let count = 0;
 
   const isOpen = () => root.classList.contains('en-open');
+  const emit = () => onChange?.({ open: isOpen(), count, busy });
   function open(v = !isOpen()) {
     root.classList.toggle('en-open', v);
     root.closest('.watch')?.classList.toggle('en-wide', v);
     window.dispatchEvent(new Event('resize'));
+    emit();
   }
   const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80;
   const toBottom = () => { list.scrollTop = list.scrollHeight; };
@@ -83,6 +90,18 @@ export function enPanel({ video, root, ctx, cue }) {
     return c;
   }
 
+  // 退回几秒等画面解码完再重截（手机上容易按晚半拍错过字幕）
+  function retryBack(sec = 3) {
+    if (busy) return;
+    const target = Math.max(0, (video.currentTime || 0) - sec);
+    if (Math.abs((video.currentTime || 0) - target) < 0.05) { shot(); return; }
+    let fired = false;
+    const go = () => { if (fired) return; fired = true; setTimeout(() => shot(), 180); };
+    video.addEventListener('seeked', go, { once: true });
+    setTimeout(go, 1400);
+    video.currentTime = target;
+  }
+
   // 发一轮：payload 是 { img, title, ep, at, cue } 或 { q }；收工时 url 换成 /api/en/finish
   async function send(payload, src, url = '/api/en/ask') {
     if (busy) return;
@@ -93,6 +112,9 @@ export function enPanel({ video, root, ctx, cue }) {
     toBottom();
     const a = c.querySelector('.enp-a');
     let text = '';
+    let gotAnswer = false;
+    let needRetry = false;
+    let didReset = false;
     let raf = 0;
     const paint = () => {
       raf = 0;
@@ -102,7 +124,7 @@ export function enPanel({ video, root, ctx, cue }) {
     };
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-      if (!r.ok) throw new Error(r.status === 403 ? '只能在本机用' : `HTTP ${r.status}`);
+      if (!r.ok) throw new Error(r.status === 403 ? '仅限局域网内使用' : `HTTP ${r.status}`);
       const reader = r.body.getReader();
       const dec = new TextDecoder();
       let buf = '';
@@ -116,10 +138,16 @@ export function enPanel({ video, root, ctx, cue }) {
           buf = buf.slice(i + 1);
           let m;
           try { m = JSON.parse(line); } catch { continue; }
-          if (m.d) { text += m.d; if (!raf) raf = requestAnimationFrame(paint); }
-          else if (m.sub !== undefined) { const s = c.querySelector('.enp-sub'); s.textContent = m.sub || '（没认出字幕）'; s.hidden = false; }
-          else if (m.error) { text += `\n\n⚠️ ${m.error}`; if (!raf) raf = requestAnimationFrame(paint); }
-          else if (m.reset) { list.querySelectorAll('.enp-item').forEach((x) => x.classList.add('old')); c.insertAdjacentHTML('afterend', '<p class="enp-sep">— 这一段已记录，下次截图开新的一段 —</p>'); }
+          if (m.d) { text += m.d; if (!m.retry) gotAnswer = true; if (!raf) raf = requestAnimationFrame(paint); }
+          if (m.retry) needRetry = true;
+          if (m.sub !== undefined) { const s = c.querySelector('.enp-sub'); s.textContent = m.sub || '（没认出字幕）'; s.hidden = false; }
+          if (m.error) { text += `\n\n⚠️ ${m.error}`; if (!raf) raf = requestAnimationFrame(paint); }
+          if (m.reset) {
+            didReset = true;
+            count = 0;
+            list.querySelectorAll('.enp-item').forEach((x) => x.classList.add('old'));
+            c.insertAdjacentHTML('afterend', '<p class="enp-sep">— 这一段已记录，下次截图开新的一段 —</p>');
+          }
         }
       }
     } catch (e) {
@@ -127,8 +155,18 @@ export function enPanel({ video, root, ctx, cue }) {
     }
     cancelAnimationFrame(raf);
     paint();
+    if (needRetry) {
+      const acts = document.createElement('div');
+      acts.className = 'enp-acts';
+      acts.innerHTML = '<button type="button" class="enp-btn enp-retry">⏪ 退 3 秒再截</button>';
+      acts.querySelector('.enp-retry').addEventListener('click', () => retryBack(3));
+      c.append(acts);
+      toBottom();
+    }
+    if (url === '/api/en/ask' && gotAnswer && !needRetry && !didReset) count++;
     busy = false;
     el.classList.remove('busy');
+    emit();
   }
 
   // 截当前画面：缩到 1280 宽以内的 JPEG
@@ -144,7 +182,7 @@ export function enPanel({ video, root, ctx, cue }) {
   function shot() {
     if (busy) return false;
     const img = grab();
-    if (!img) return false;
+    if (!img) { open(true); return false; }
     video.pause();
     send({ img, ...ctx(), cue: cue() || '' }, img);
     return true;
@@ -165,6 +203,7 @@ export function enPanel({ video, root, ctx, cue }) {
   });
   on(ta, 'input', () => { ta.style.height = ''; ta.style.height = `${Math.min(ta.scrollHeight, 120)}px`; });
   on($('.enp-x'), 'click', () => open(false));
+  on($('.enp-shot'), 'click', () => shot());
   const finish = () => send({}, null, '/api/en/finish');
   on($('.enp-end'), 'click', finish);
   // Shift+E 收工（播放器的快捷键不管带 Shift 的，这里自己接）
@@ -187,23 +226,29 @@ export function enPanel({ video, root, ctx, cue }) {
     clearArm = 0;
     b.textContent = '清空';
     await fetch('/api/en/reset', { method: 'POST' }).catch(() => {});
-    list.innerHTML = '<p class="enp-empty">已清空。看到不懂的台词按 <kbd>Q</kbd>。</p>';
+    count = 0;
+    list.innerHTML = '<p class="enp-empty">已清空。点「截屏」或直接在下面提问。</p>';
+    emit();
   });
-  // 栏里的点击和滚动别传给播放器（不然会叫出控制条、点一下暂停）
-  ['pointerdown', 'click', 'dblclick', 'wheel'].forEach((ev) => on(el, ev, (e) => e.stopPropagation()));
+  // 栏里的触摸、点击和滚动别传给播放器（不然会触发快进、暂停或叫出控制条）
+  ['pointerdown', 'touchstart', 'touchmove', 'touchend', 'click', 'dblclick', 'wheel'].forEach((ev) => on(el, ev, (e) => e.stopPropagation()));
 
   // 上次没结束的那一段：刷新页面后接着显示
   fetch('/api/en/log').then((r) => r.json()).then(({ log }) => {
     if (!log?.length || list.querySelector('.enp-item')) return;
     log.forEach(card);
+    count = log.filter((x) => x.a).length;
     toBottom();
+    emit();
   }).catch(() => {});
 
   return {
     shot,
+    open,
     toggle: () => open(),
     isOpen,
     close: () => open(false),
+    count: () => count,
     destroy() { ac.abort(); el.remove(); root.classList.remove('en-open'); root.closest('.watch')?.classList.remove('en-wide'); },
   };
 }

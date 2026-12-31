@@ -6,6 +6,7 @@ import { enPanel, enPanelOk } from './enpanel.js';
 const LANG = location.pathname.startsWith('/ko') ? 'ko' : 'zh';
 // 电视模式：投影仪 App（UA 带 YingshiTV）或链接带 ?tv，用遥控器方向键操作
 const TV = /YingshiTV/.test(navigator.userAgent) || /[?&]tv\b/.test(location.search);
+const PHONE = !TV && (/YingshiPhone/.test(navigator.userAgent) || !!window.YSPhone);
 // 服务端配置（看剧学英语是否开启），启动时拉一次
 const CFG = { enStudy: false };
 // 路由切换时自己回到顶部，不要浏览器恢复旧的滚动位置
@@ -17,6 +18,17 @@ const view = $('#view');
 document.documentElement.lang = LANG === 'ko' ? 'ko' : 'zh-CN';
 document.documentElement.classList.toggle('ko', LANG === 'ko');
 document.documentElement.classList.toggle('tv', TV);
+document.documentElement.classList.toggle('phone', PHONE);
+// 手机壳同步顶部状态栏颜色，让状态栏和主题顶栏融为一体
+if (window.YSPhone?.setBarColor) {
+  const syncBar = () => {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
+    if (bg) try { window.YSPhone.setBarColor(bg); } catch {}
+  };
+  syncBar();
+  window.addEventListener('load', syncBar);
+  new MutationObserver(syncBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lv'] });
+}
 document.title = t.brand;
 $('#brand').textContent = t.brand;
 $('#q').placeholder = t.search;
@@ -326,8 +338,10 @@ async function watch(params) {
   const meta = [m.year, info?.rate ? `★ ${Number(info.rate).toFixed(1)}` : '', m.area || (info?.countries || [])[0], m.type, m.remarks]
     .filter(Boolean).map((x) => `<span>${esc(LANG === 'ko' ? koMeta(String(x)) : x)}</span>`).join('');
   const intro = info?.intro || m.content || '';
+  const videoHtml = `<video${TV ? ' tabindex="0"' : ''} playsinline preload="auto" controlslist="nodownload" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video><div class="msg"><div class="spin"></div></div>`;
   view.innerHTML = `<div class="watch">
-    <div class="player"><video${TV ? ' tabindex="0"' : ''} playsinline preload="auto" controlslist="nodownload" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video><div class="msg"><div class="spin"></div></div></div>
+    <div class="player">${TV ? videoHtml : `<div class="p-stage">${videoHtml}</div>`}</div>
+    ${TV ? '' : '<div class="m-bar" hidden></div>'}
     <div class="w-head"><div><h1 class="w-title">${esc(title)}</h1><div class="w-meta">${meta}</div></div></div>
     <div class="subbar" hidden></div>
     <div class="chips" role="tablist" aria-label="${esc(t.lines)}"></div>
@@ -348,12 +362,26 @@ async function watch(params) {
   const P = (player = { video, save, hls: null, stallTimer: 0, subPoll: 0 });
   if (TV) tvPlayer(P, title);
   else {
-    // 中文版在本机打开时：按 Q 截图，右侧栏大模型讲解台词
+    const mbar = $('.m-bar');
+    const syncEnUi = (st) => {
+      P.ui?.syncEn(st);
+      if (!mbar) return;
+      const qaBtn = mbar.querySelector('[data-m="qa"]');
+      if (qaBtn) {
+        qaBtn.classList.toggle('on', !!st.open);
+        const badge = qaBtn.querySelector('.m-badge');
+        if (badge) { badge.hidden = !st.count; badge.textContent = st.count > 99 ? '99' : String(st.count || ''); }
+      }
+      const exBtn = mbar.querySelector('[data-m="explain"]');
+      if (exBtn) exBtn.disabled = !!st.busy;
+    };
+    // 中文版在本机或局域网手机打开时：截图讲解台词、追问答疑、收工记进英语学习记录
     if (LANG === 'zh' && enPanelOk()) {
       P.en = enPanel({
         video, root: $('.player'),
         ctx: () => ({ title: m.name, ep: opts[oi].eps.length > 1 ? epLabel(opts[oi].eps[ep].name, ep) : '', at: new Date((video.currentTime || 0) * 1000).toISOString().slice(11, 19).replace(/^00:/, '') }),
         cue: () => { const c = $('.burnmask:not([hidden]) .en-cue'); return c ? c.textContent.trim() : ''; },
+        onChange: syncEnUi,
       });
     }
     P.ui = deskPlayer({
@@ -365,6 +393,22 @@ async function watch(params) {
       // 控制条出来时，学英语模式的英文字幕往上让一让
       onShow: (v) => $('.burnmask')?.classList.toggle('up', v),
     });
+    if (mbar) {
+      const share = window.YSPhone?.shareShot ? `<button type="button" class="m-act" data-m="share">↗ ${esc(t.shareShot)}</button>` : '';
+      mbar.innerHTML = `${P.en ? `<button type="button" class="m-act primary" data-m="explain">✦ ${esc(t.explain)}</button>` : ''}
+        <button type="button" class="m-act" data-m="back5">−5s</button>
+        ${P.en ? `<button type="button" class="m-act" data-m="qa">${esc(t.qa)}<i class="m-badge" hidden></i></button>` : ''}
+        <button type="button" class="m-act" data-m="shot">${esc(t.shot)}</button>${share}`;
+      mbar.hidden = false;
+      mbar.addEventListener('click', (e) => {
+        const act = e.target.closest('[data-m]')?.dataset.m;
+        if (act === 'explain') P.en?.shot();
+        else if (act === 'qa') P.en?.toggle();
+        else if (act === 'back5') P.ui.seekBy(-5);
+        else if (act === 'shot') P.ui.shot('save');
+        else if (act === 'share') P.ui.shot('share');
+      });
+    }
   }
 
   function renderChips() {
@@ -481,7 +525,7 @@ async function watch(params) {
     // 韩国版一律出韩语字幕（片源都烧着中文字幕，AI 照着翻）；不再按「原声是不是韩语」自作主张跳过
     const need = en || LANG === 'ko';
     const subName = en ? t.enSub : t.koSub;
-    const playerEl = $('.player');
+    const playerEl = $('.p-stage') || $('.player');
     let mask = store.get('ys.mask', true);
     let maskH = store.get('ys.maskh', 17); // 遮挡条高度，占画面高度的百分比
     const maskEl = document.createElement('div');
@@ -916,6 +960,7 @@ function route() {
   view.onclick = null;
   $('#navHist')?.classList.toggle('on', path === '/history');
   document.documentElement.classList.toggle('tv-watch', TV && path === '/watch');
+  document.documentElement.classList.toggle('is-watch', path === '/watch' || path === '/classic');
   wall = null;
   if (path === '/history') return historyPage();
   if (path === '/search') return search(params.get('q') || '');
@@ -1290,6 +1335,13 @@ function tvKey(e) {
 window.tvBack = () => {
   if (voiceCancel()) return true;
   if (player && player.isFs && player.isFs()) { player.exitFs(); return true; }
+  return false;
+};
+// 手机返回手势：全屏里先收起讲解栏，再退全屏；普通模式收起讲解栏
+window.phoneBack = () => {
+  if (player?.en?.isOpen() && player?.ui?.isFs?.()) { player.en.close(); return true; }
+  if (player?.ui?.exitFs?.()) return true;
+  if (player?.en?.isOpen()) { player.en.close(); return true; }
   return false;
 };
 

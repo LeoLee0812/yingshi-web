@@ -1,6 +1,6 @@
-// 看剧学英语讲解栏：播放页按 Q 截图 → 本机 Vision 认出画面上的中英字幕 → 大模型讲解，流式回到右侧栏；
-// 可以接着追问。按 Shift+E「收工」：模型把这一段讲过的整理成笔记，直接调 en-notes 的 add.mjs 记进英语学习记录并推送。
-// 模型走 Nine 中转的 deepseek-v4.1-flash（.env.local 里 NINE_API_KEY / NINE_API_BASE）。只给本机用
+// 看剧学英语讲解栏：播放页截图 → 本机 Vision 认出画面上的中英字幕 → 大模型讲解，流式回到侧栏/手机面板；
+// 可以接着追问。按 Shift+E 或点「收工」：模型把这一段讲过的整理成笔记，直接调 en-notes 的 add.mjs 记进英语学习记录并推送。
+// 模型走 Nine 中转的 deepseek-v4.1-flash（.env.local 里 NINE_API_KEY / NINE_API_BASE）。只放行本机和局域网内网设备
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,13 +30,14 @@ function env() {
   return { key: g('NINE_API_KEY'), base: g('NINE_API_BASE') || 'https://plan.ninecompute.com/v1', model: g('YS_EN_MODEL') || 'deepseek-v4.1-flash' };
 }
 
-const SYSTEM = `你在用户本地影视站的「看剧学英语」右侧讲解栏里。用户（词汇量约 8000）边看美剧边按 Q 截图，你收到的是片名集数、播放时刻和从画面上认出来的字幕（通常中英双语；中文是字幕组意译，和英文不逐字对应很正常；OCR 偶有错字，直接按正确的写，不要提识别问题）。
-回复直接显示在窄侧栏里：简体中文，紧凑，不寒暄，不要大标题。截图讲解的格式：
+const SYSTEM = `你在用户本地影视站的「台词讲解 / 答疑」面板里。用户（词汇量约 8000）边看剧边截图提问，你收到的是片名集数、播放时刻和从画面上认出来的字幕（通常中英双语；中文是字幕组意译，和英文不逐字对应很正常；OCR 偶有错字，直接按正确的写，不要提识别问题）。
+回复直接显示在窄侧栏或手机面板里：简体中文，紧凑，不寒暄，不要大标题。
+如果字幕里有英文，按英语学习格式讲：
 1. 第一行：英文原句 + 中文意思
 2. 拆开讲重点词组或句式：意思、语气、近义说法对比，各给 1 个例句
 3. 剧情背景和笑点：只有确定这一集这一刻在演什么才讲一两句，不确定就整段省略，不要猜（你看不到画面）。严禁剧透，只讲这一刻和之前演过的内容
 4. 需要时加一条「可以学着用」的例句
-用户追问某个词时照同样风格简短回答。`;
+如果只有中文字幕（没有英文），围绕这句台词简短解释语境、典故或对应地道英文表达。用户追问某个词或问题时照同样风格简短回答。`;
 
 let log = []; // 这一段讲过的条目：{ id, img, ctx, sub, q, a, at }
 try { log = JSON.parse(fs.readFileSync(STATE, 'utf8')).log || []; } catch {}
@@ -92,7 +93,7 @@ async function chat(messages, { onText, json } = {}) {
 }
 
 // 一条讲过的内容在对话里怎么写（给模型看的上下文）
-const asUser = (it) => (it.img ? [`截图：${it.ctx}`, `画面字幕：\n${it.sub}`, it.q || '讲讲这句'].join('\n') : it.q);
+const asUser = (it) => (it.img ? [`截图：${it.ctx}`, `画面字幕：\n${it.sub || '（未识别出字幕）'}`, it.q || '讲讲这句'].join('\n') : it.q);
 
 // 北京时间：日期、时刻、文件名用的时间戳
 const bj = () => {
@@ -107,7 +108,8 @@ async function readBody(req, max = 8e6) {
   try { return JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { return {}; }
 }
 
-const local = (req) => /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress || '');
+const PRIVATE_IP = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|fe80:|f[cd][0-9a-f]{2}:)/i;
+const allowed = (req) => PRIVATE_IP.test(String(req.socket.remoteAddress || '').replace(/^::ffff:/, ''));
 
 // 收工：模型整理成笔记 → 逐条 add.mjs（前面几条 --local，最后一条提交推送）
 async function finish(say) {
@@ -168,7 +170,7 @@ ${list}`;
 
 // 路由：/api/en/ask（POST，流式 NDJSON）、/api/en/finish（POST，流式）、/api/en/log、/api/en/reset、/api/en/shot/<文件名>
 export async function handle(req, res, p) {
-  if (!local(req)) { res.writeHead(403); res.end(); return; }
+  if (!allowed(req)) { res.writeHead(403); res.end(); return; }
   const json = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (p === '/api/en/warm') return json(200, { ok: true });
   if (p === '/api/en/log') return json(200, { log: log.map(({ id, img, ctx, q, a }) => ({ id, img, ctx, q, a })) });
@@ -207,10 +209,10 @@ export async function handle(req, res, p) {
     item.ctx = [b.title, b.ep, b.at].filter(Boolean).join(' · ');
     item.sub = String(b.cue || '').trim() || (await ocr(file).catch((e) => { console.log(`[en] OCR 失败 ${e.message}`); return ''; }));
     send({ sub: item.sub });
-    // 字幕间隙截到的空画面：不调模型（看图它会编剧情），让用户往回一点再截
-    if (!/[a-z]{2}/i.test(item.sub)) {
+    // 字幕间隙截到的空画面且用户没额外提问：不调模型（看图它会编剧情），让用户往回退一点再截
+    if (!item.q && !/[a-z]{2}|[\u4e00-\u9fff]{2}/i.test(item.sub)) {
       fs.rmSync(file, { force: true });
-      send({ d: '这一帧没认出英文字幕，按 ← 往回一点、等字幕出来再按 Q。' });
+      send({ d: '这一帧没认出字幕，往回退几秒、等字幕出来再截。', retry: true });
       send({ done: true });
       res.end();
       return;

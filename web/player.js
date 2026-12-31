@@ -1,15 +1,19 @@
-// 网页端播放器外壳：照着 B 站做的控制条、快捷键、媒体键。电视遥控模式不走这里（见 app.js 的 tvPlayer）
-// 原则是不挡画面：鼠标停下就收起，暂停时也一样；用键盘操作只在角上闪一下提示，不把控制条叫出来
+// 网页端与手机端播放器外壳：照着 B 站做的控制条、快捷键、媒体键，加手机触屏手势（长按 2 倍速、左右滑进度、双击跳 5 秒、全屏上下滑亮度/音量）
+// 原则是不挡画面：停下就收起，暂停时也一样；用键盘或手势操作只在提示层闪一下，不把控制条叫出来
 
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"${extra}>${d}</svg>`;
 const ICON = {
   play: svg('<path d="M7 4.6v14.8c0 .9 1 1.4 1.7.9l11-7.4c.6-.4.6-1.4 0-1.8l-11-7.4C8 3.200 7 3.700 7 4.600z"/>'),
   pause: svg('<rect x="5.500" y="4" width="4.500" height="16" rx="1.400"/><rect x="14" y="4" width="4.500" height="16" rx="1.400"/>'),
   prev: svg('<rect x="4.500" y="5" width="2.600" height="14" rx="1.200"/><path d="M19.500 6.300v11.400c0 .8-.9 1.300-1.600.8l-8.400-5.700a1 1 0 0 1 0-1.600l8.400-5.700c.7-.5 1.600 0 1.600.8z"/>'),
-  next: svg('<rect x="16.900" y="5" width="2.600" height="14" rx="1.200"/><path d="M4.500 6.300v11.400c0 .8.900 1.300 1.600.8l8.400-5.700a1 1 0 0 0 0-1.600L6.100 5.500c-.7-.5-1.600 0-1.600.8z"/>'),
+  next: svg('<rect x="16.900" y="5" width="2.600" height="14" rx="1.200"/><path d="M4.500 6.300v11.400c0 .8.9 1.300 1.600.8l8.400-5.700a1 1 0 0 0 0-1.600L6.100 5.500c-.7-.5-1.600 0-1.600.8z"/>'),
   vol: svg('<path d="M4 9v6h3.500l5 4.200V4.800L7.500 9z"/><path class="ln" d="M15.800 8.800a4.500 4.500 0 0 1 0 6.400M18.300 6.200a8.200 8.200 0 0 1 0 11.600"/>'),
   mute: svg('<path d="M4 9v6h3.500l5 4.200V4.800L7.500 9z"/><path class="ln" d="M16 9.500l5 5M21 9.500l-5 5"/>'),
   shot: svg('<path class="ln" d="M4.500 7.500h3l1.600-2.500h5.800l1.600 2.500h3A1.500 1.500 0 0 1 21 9v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 18V9a1.500 1.500 0 0 1 1.500-1.500z"/><circle class="ln" cx="12" cy="13" r="3.500"/>'),
+  share: svg('<path class="ln" d="M12 4v11M8 8l4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>'),
+  spark: svg('<path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6-5.6-1.9 5.6-1.9L12 2.5z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/>'),
+  qa: svg('<path class="ln" d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7A2.5 2.5 0 0 1 16.5 16H11l-4 3.2V16h-.5A2.5 2.5 0 0 1 4 13.5v-7z"/><path class="ln" d="M8.5 8.8h7M8.5 12h4.5"/>'),
+  back: svg('<path class="ln" d="M15 5l-7 7 7 7"/>'),
   pip: svg('<path class="ln" d="M20.500 11V6.500a1.500 1.500 0 0 0-1.500-1.500H5a1.500 1.500 0 0 0-1.500 1.500v11A1.500 1.500 0 0 0 5 19h5"/><rect x="12.500" y="13" width="8.500" height="6.500" rx="1.200"/>'),
   web: svg('<rect class="ln" x="3" y="5" width="18" height="14" rx="2"/><path class="ln" d="M9.500 9L6.500 12l3 3M14.500 9l3 3-3 3"/>'),
   webOff: svg('<rect class="ln" x="3" y="5" width="18" height="14" rx="2"/><path class="ln" d="M7 9l3 3-3 3M17 9l-3 3 3 3"/>'),
@@ -17,7 +21,7 @@ const ICON = {
   fsOff: svg('<path class="ln" d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/>'),
 };
 const RATES = [2, 1.5, 1.25, 1, 0.75, 0.5];
-const SEEK = 5; // 左右键一次跳几秒
+const SEEK = 5; // 左右键 / 双击边缘一次跳几秒
 const IDLE = 2000; // 鼠标停多久收起控制条
 const IDLE_BAR = 3500; // 鼠标停在控制条上时多留一会儿
 
@@ -32,15 +36,26 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // root 播放器容器；t 文案；store 本地存储；eps() 返回 { labels, cur }；go(i) 切到第 i 集；
 // info() 返回 { title, cover } 给系统的「正在播放」用；onShow(shown) 控制条显隐时通知；
-// en 是学英语讲解栏（enpanel.js），有它时 Q 截图讲解、E 开关讲解栏、Esc 收起讲解栏（S 仍是截图进剪贴板）
+// en 是学英语讲解栏（enpanel.js），有它时 Q 截图讲解、E 开关讲解栏、Esc 收起讲解栏，手机上也有按钮一键触发
 export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en }) {
   const ac = new AbortController();
   const on = (el, ev, fn, opt = {}) => el.addEventListener(ev, fn, { signal: ac.signal, ...opt });
   const btn = (cls, icon, label) => `<button type="button" class="bp-btn ${cls}" aria-label="${label}" data-tip="${label}">${icon}</button>`;
+  const stage = root.querySelector('.p-stage') || root;
+  const phoneApp = !!window.YSPhone;
 
   const ui = document.createElement('div');
   ui.className = 'bp';
-  ui.innerHTML = `<div class="bp-hint" role="status" aria-live="polite"></div>
+  ui.innerHTML = `<div class="bp-top">
+      <button type="button" class="bp-btn bp-back" aria-label="${t.fullscreenOff}">${ICON.back}</button>
+      <span class="bp-title"></span><span class="bp-gap"></span>
+      ${en ? `<button type="button" class="bp-pill bp-explain-top" aria-label="${t.explain}">${ICON.spark}<span>${t.explainShort}</span></button>` : ''}
+      ${en ? `<button type="button" class="bp-btn bp-qa-top" aria-label="${t.qa}">${ICON.qa}<i class="bp-badge" hidden></i></button>` : ''}
+      <button type="button" class="bp-btn bp-shot-top" aria-label="${t.shot}">${ICON.shot}</button>
+      ${phoneApp && window.YSPhone.shareShot ? `<button type="button" class="bp-btn bp-share-top" aria-label="${t.shareShot}">${ICON.share}</button>` : ''}
+    </div>
+    <div class="bp-hint" role="status" aria-live="polite"></div>
+    <div class="bp-osd" aria-hidden="true"></div>
     <div class="bp-fast" aria-hidden="true"><span>${'<svg viewBox="0 0 10 12"><path d="M1.500 1.700v8.600c0 .6.700 1 1.200.6l6-4.300a.75.75 0 0 0 0-1.200l-6-4.300c-.5-.4-1.200 0-1.200.6z"/></svg>'.repeat(3)}</span>${t.fast2x}</div>
     <button type="button" class="bp-big" aria-label="${t.play}" hidden>${ICON.play}</button>
     <div class="bp-bar">
@@ -50,26 +65,30 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
       <div class="bp-row">
         ${btn('bp-prev', ICON.prev, t.prevEp)}${btn('bp-play', ICON.play, t.play)}${btn('bp-next', ICON.next, t.nextEp)}
         <span class="bp-time"></span><span class="bp-gap"></span>
+        ${en ? `<button type="button" class="bp-btn bp-explain" aria-label="${t.explain}" data-tip="${t.explain} (Q)">${ICON.spark}</button>` : ''}
+        ${en ? `<button type="button" class="bp-btn bp-qa" aria-label="${t.qa}" data-tip="${t.qa} (E)">${ICON.qa}<i class="bp-badge" hidden></i></button>` : ''}
         <div class="bp-pop bp-eps"><button type="button" class="bp-btn bp-txt">${t.eps}</button><div class="bp-menu bp-eplist"></div></div>
         <div class="bp-pop bp-rate"><button type="button" class="bp-btn bp-txt">${t.speed}</button><div class="bp-menu">${RATES.map((r) => `<button type="button" data-r="${r}">${r.toFixed(r % 0.5 ? 2 : 1)}x</button>`).join('')}</div></div>
         <div class="bp-pop bp-vol"><button type="button" class="bp-btn" aria-label="${t.mute}">${ICON.vol}</button><div class="bp-menu"><b></b><div class="bp-vrail"><i></i></div></div></div>
         ${btn('bp-shot', ICON.shot, `${t.shot} (S)`)}
-        ${document.pictureInPictureEnabled ? btn('bp-pip', ICON.pip, t.pip) : ''}
-        ${btn('bp-web', ICON.web, t.webFs)}${btn('bp-fs', ICON.fs, t.fullscreen)}
+        ${!phoneApp && document.pictureInPictureEnabled ? btn('bp-pip', ICON.pip, t.pip) : ''}
+        ${!phoneApp ? btn('bp-web', ICON.web, t.webFs) : ''}${btn('bp-fs', ICON.fs, t.fullscreen)}
       </div>
     </div>`;
-  root.append(ui);
+  stage.append(ui);
   root.classList.add('bp-on');
   const $ = (s) => ui.querySelector(s);
   const bar = $('.bp-bar');
+  const topBar = $('.bp-top');
   const prog = $('.bp-prog');
+  const osd = $('.bp-osd');
 
   // ---------- 显示和收起 ----------
   let shown = false;
   let hideTimer = 0;
   let overBar = false;
   let dragging = false;
-  let touch = false;
+  let touch = phoneApp || matchMedia('(hover: none) and (pointer: coarse)').matches;
   const menuOpen = () => !!ui.querySelector('.bp-pop.open');
   function setShown(v) {
     if (shown === v) return;
@@ -93,17 +112,17 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
   // 画面或字幕一变，Chrome 会在鼠标没动时补发 mousemove，坐标没变的不算，否则控制条会自己冒出来
   let mx = -1;
   let my = -1;
-  on(root, 'pointermove', (e) => {
+  on(stage, 'pointermove', (e) => {
     if (e.pointerType === 'touch' || (e.screenX === mx && e.screenY === my)) return;
     mx = e.screenX;
     my = e.screenY;
     touch = false;
-    overBar = bar.contains(e.target);
+    overBar = bar.contains(e.target) || topBar.contains(e.target);
     wake();
   });
-  on(root, 'pointerleave', (e) => { if (e.pointerType !== 'touch') { overBar = false; clearTimeout(hideTimer); hideTimer = setTimeout(sleep, 250); } });
+  on(stage, 'pointerleave', (e) => { if (e.pointerType !== 'touch') { overBar = false; clearTimeout(hideTimer); hideTimer = setTimeout(sleep, 250); } });
 
-  // ---------- 角上的提示 ----------
+  // ---------- 角上的提示与居中手势提示 ----------
   let hintTimer = 0;
   function hint(text, ms = 900) {
     const el = $('.bp-hint');
@@ -111,6 +130,11 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
     el.classList.add('on');
     clearTimeout(hintTimer);
     hintTimer = setTimeout(() => el.classList.remove('on'), ms);
+  }
+  function showOsd(html) {
+    if (!html) { osd.classList.remove('on'); return; }
+    osd.innerHTML = html;
+    osd.classList.add('on');
   }
 
   // ---------- 画面 ----------
@@ -133,6 +157,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
     b.innerHTML = video.paused ? ICON.play : ICON.pause;
     b.setAttribute('aria-label', video.paused ? t.play : t.pause);
     b.dataset.tip = video.paused ? t.play : t.pause;
+    try { window.YSPhone?.keepScreenOn?.(!video.paused); } catch {}
   }
   function paintVol() {
     const v = video.muted ? 0 : video.volume;
@@ -182,9 +207,11 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
     if (to < 0 || to >= labels.length) { hint(dir > 0 ? t.lastEp : t.firstEp, 1500); return; }
     go(to);
   }
-  function episode() { // 换了集或换了线路：刷新选集列表、按钮和系统的「正在播放」
+  function episode() { // 换了集或换了线路：刷新选集列表、顶栏标题、按钮和系统的「正在播放」
     const { labels, cur } = eps();
+    const { title } = info();
     const many = labels.length > 1;
+    $('.bp-title').textContent = many ? `${title} · ${labels[cur]}` : title;
     ['.bp-prev', '.bp-next', '.bp-eps'].forEach((s) => { $(s).hidden = !many; });
     $('.bp-prev').disabled = cur <= 0;
     $('.bp-next').disabled = cur >= labels.length - 1;
@@ -219,14 +246,28 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
     action('nexttrack', many ? () => step(1) : null);
   }
 
-  // ---------- 截图：按片源原始分辨率抓当前这一帧，放进剪贴板 ----------
-  async function shot() {
+  // ---------- 截图：手机 App 原生存相册 / 分享识图；桌面复制到剪贴板 / 存下载 ----------
+  async function shot(mode = 'save') {
     if (!video.videoWidth || video.readyState < 2) return;
     try {
       const c = document.createElement('canvas');
       c.width = video.videoWidth;
       c.height = video.videoHeight;
       c.getContext('2d').drawImage(video, 0, 0);
+      const fname = `${info().title} ${clock(video.currentTime).replace(/:/g, '.')}`.replace(/[\\/:*?"<>|]/g, '_');
+      if (phoneApp) {
+        const dataUrl = c.toDataURL('image/jpeg', 0.94);
+        if (mode === 'share' && window.YSPhone.shareShot) {
+          video.pause();
+          window.YSPhone.shareShot(dataUrl, `${fname}.jpg`);
+          return;
+        }
+        if (window.YSPhone.saveShot) {
+          const ok = window.YSPhone.saveShot(dataUrl, `${fname}.jpg`);
+          hint(ok ? t.shotAlbum : t.shotFail, 1600);
+          return;
+        }
+      }
       const png = new Promise((ok, no) => { c.toBlob((b) => (b ? ok(b) : no(new Error('empty'))), 'image/png'); });
       if (navigator.clipboard?.write && window.ClipboardItem) {
         // 图片以 Promise 交进去：点击后马上调用，Safari 才认是用户操作
@@ -237,7 +278,7 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
       // 局域网用 http 打开时浏览器不给写剪贴板，改成存文件
       const a = document.createElement('a');
       a.href = URL.createObjectURL(await png);
-      a.download = `${info().title} ${clock(video.currentTime).replace(/:/g, '.')}.png`;
+      a.download = `${fname}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       hint(t.shotSaved, 1500);
@@ -251,9 +292,11 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
     root.classList.toggle('webfs', v);
     document.documentElement.classList.toggle('webfs-on', v);
     const b = $('.bp-web');
-    b.innerHTML = v ? ICON.webOff : ICON.web;
-    b.dataset.tip = v ? t.webFsOff : t.webFs;
-    b.setAttribute('aria-label', b.dataset.tip);
+    if (b) {
+      b.innerHTML = v ? ICON.webOff : ICON.web;
+      b.dataset.tip = v ? t.webFsOff : t.webFs;
+      b.setAttribute('aria-label', b.dataset.tip);
+    }
   }
   function fs() {
     if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -261,32 +304,144 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
     else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
     else video.webkitEnterFullscreen?.(); // iPhone 只允许视频自己全屏
   }
+  function exitFs() {
+    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return true; }
+    if (isWeb()) { webFs(false); return true; }
+    return false;
+  }
   ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => on(document, ev, () => {
     const v = !!fsEl();
+    root.classList.toggle('bp-fs-on', v);
     const b = $('.bp-fs');
     b.innerHTML = v ? ICON.fsOff : ICON.fs;
     b.dataset.tip = v ? t.fullscreenOff : t.fullscreen;
     b.setAttribute('aria-label', b.dataset.tip);
   }));
 
-  // ---------- 鼠标 ----------
-  // 单击暂停、双击全屏：等一小会儿确认不是双击，免得双击时画面顿一下。触屏上单击是叫出控制条，双击是暂停
+  // ---------- 鼠标与触屏手势 ----------
+  // 鼠标：单击暂停、双击全屏。
+  // 触屏：单击开关控制条；双击左/中/右 = 退5秒 / 暂停继续 / 进5秒；长按 = 2倍速；左右滑 = 拖进度；全屏左/右上下滑 = 亮度/音量
   let clickTimer = 0;
+  let suppressClick = 0;
+  let holding = false; // 正在长按（右键或手指）2 倍速
+  let wasPaused = false; // 长按前是暂停的：按住时播，松开再停回去
+  function enterFast() {
+    if (holding) return;
+    holding = true;
+    wasPaused = video.paused;
+    video.playbackRate = 2;
+    if (wasPaused) video.play().catch(() => {});
+    $('.bp-hint').classList.remove('on');
+    root.classList.add('bp-fasting');
+  }
+  function release() {
+    if (!holding) return false;
+    holding = false;
+    video.playbackRate = rate;
+    root.classList.remove('bp-fasting');
+    if (wasPaused) video.pause();
+    return true;
+  }
+
+  let g = null;
+  let holdTimer = 0;
+  on(video, 'contextmenu', (e) => { if (touch) e.preventDefault(); });
+  on(video, 'touchstart', (e) => {
+    touch = true;
+    if (e.touches.length !== 1) { clearTimeout(holdTimer); g = null; release(); showOsd(''); return; }
+    const pt = e.touches[0];
+    g = { sx: pt.clientX, sy: pt.clientY, mode: null, seekStart: video.currentTime || 0, seekTo: video.currentTime || 0, dur: Number.isFinite(video.duration) ? video.duration : 0, b0: 0.5, v0: video.volume };
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      if (!g || g.mode) return;
+      g.mode = 'fast';
+      suppressClick = Date.now() + 450;
+      enterFast();
+    }, 380);
+  }, { passive: true });
+  on(video, 'touchmove', (e) => {
+    if (!g || e.touches.length !== 1) return;
+    const pt = e.touches[0];
+    const dx = pt.clientX - g.sx;
+    const dy = pt.clientY - g.sy;
+    if (!g.mode) {
+      if (Math.hypot(dx, dy) < 12) return;
+      clearTimeout(holdTimer);
+      if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+        g.mode = 'seek';
+      } else if (fsEl() || isWeb()) {
+        const rect = video.getBoundingClientRect();
+        if (g.sx < rect.left + rect.width * 0.5) {
+          g.mode = 'bright';
+          try { g.b0 = window.YSPhone?.getBrightness ? Number(window.YSPhone.getBrightness()) : 0.5; } catch { g.b0 = 0.5; }
+          if (!(g.b0 >= 0 && g.b0 <= 1)) g.b0 = 0.5;
+        } else {
+          g.mode = 'vol';
+          try { g.v0 = window.YSPhone?.getVolume ? Number(window.YSPhone.getVolume()) : video.volume; } catch { g.v0 = video.volume; }
+          if (!(g.v0 >= 0 && g.v0 <= 1)) g.v0 = video.volume;
+        }
+      } else {
+        g.mode = 'scroll'; // 竖屏普通模式下垂直滑留给页面滚动
+        return;
+      }
+      suppressClick = Date.now() + 450;
+    }
+    if (g.mode === 'scroll') return;
+    e.preventDefault();
+    if (g.mode === 'seek' && g.dur > 0) {
+      const span = Math.min(180, Math.max(60, g.dur * 0.15));
+      const delta = Math.round((dx / Math.max(240, video.clientWidth)) * span);
+      g.seekTo = clamp(g.seekStart + delta, 0, Math.max(0, g.dur - 0.5));
+      const d = Math.round(g.seekTo - g.seekStart);
+      showOsd(`<b>${clock(g.seekTo)}</b> / ${clock(g.dur)}<span>${d >= 0 ? '+' : '−'}${Math.abs(d)}s</span>`);
+    } else if (g.mode === 'bright') {
+      const b = clamp(g.b0 - dy / Math.max(180, video.clientHeight * 0.65), 0.02, 1);
+      try { window.YSPhone?.setBrightness?.(b); } catch {}
+      showOsd(`<b>${t.bright}</b> ${Math.round(b * 100)}%`);
+    } else if (g.mode === 'vol') {
+      const v = clamp(g.v0 - dy / Math.max(180, video.clientHeight * 0.65), 0, 1);
+      if (window.YSPhone?.setVolume) { try { window.YSPhone.setVolume(v); } catch {} } else setVol(v, false);
+      showOsd(`<b>${t.volume}</b> ${Math.round(v * 100)}%`);
+    }
+  }, { passive: false });
+  ['touchend', 'touchcancel'].forEach((ev) => on(video, ev, () => {
+    clearTimeout(holdTimer);
+    if (!g) return;
+    const cur = g;
+    g = null;
+    showOsd('');
+    if (cur.mode === 'fast') { release(); suppressClick = Date.now() + 450; }
+    else if (cur.mode === 'seek') {
+      if (ev === 'touchend' && cur.dur > 0) video.currentTime = cur.seekTo;
+      suppressClick = Date.now() + 450;
+    } else if (cur.mode === 'bright' || cur.mode === 'vol') {
+      suppressClick = Date.now() + 450;
+    }
+  }));
+
   on(video, 'pointerdown', (e) => { touch = e.pointerType === 'touch'; });
-  on(video, 'click', () => {
+  on(video, 'click', (e) => {
+    if (Date.now() < suppressClick) return;
     if (menuOpen()) { closeMenus(); return; }
     if (clickTimer) {
       clearTimeout(clickTimer);
       clickTimer = 0;
-      if (touch) toggle(); else fs();
+      if (touch) {
+        const r = video.getBoundingClientRect();
+        const k = (e.clientX - r.left) / Math.max(1, r.width);
+        if (k < 0.28) seekBy(-SEEK);
+        else if (k > 0.72) seekBy(SEEK);
+        else toggle();
+      } else fs();
       return;
     }
     clickTimer = setTimeout(() => {
       clickTimer = 0;
       if (!touch) toggle(); else if (shown) sleep(); else wake();
-    }, 220);
+    }, 230);
   });
   on(bar, 'mousedown', (e) => e.preventDefault()); // 点按钮不抢焦点，点完空格还是暂停
+  on(topBar, 'mousedown', (e) => e.preventDefault());
   const click = (s, fn) => { const el = $(s); if (el) on(el, 'click', () => { wake(); fn(); }); };
   click('.bp-play', toggle);
   click('.bp-big', toggle);
@@ -294,8 +449,23 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
   click('.bp-next', () => step(1));
   click('.bp-web', () => { if (fsEl()) fs(); webFs(); });
   click('.bp-fs', fs);
-  click('.bp-shot', shot);
+  click('.bp-back', exitFs);
+  click('.bp-shot', () => shot('save'));
+  click('.bp-shot-top', () => shot('save'));
+  click('.bp-share-top', () => shot('share'));
+  click('.bp-explain', () => { sleep(); en?.shot(); });
+  click('.bp-explain-top', () => { sleep(); en?.shot(); });
+  click('.bp-qa', () => { sleep(); en?.toggle(); });
+  click('.bp-qa-top', () => { sleep(); en?.toggle(); });
   click('.bp-pip', () => { (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {}); });
+
+  function syncEn({ open, count } = {}) {
+    ui.querySelectorAll('.bp-qa, .bp-qa-top').forEach((b) => b.classList.toggle('on', !!open));
+    ui.querySelectorAll('.bp-badge').forEach((b) => {
+      b.hidden = !count;
+      b.textContent = count > 99 ? '99' : String(count || '');
+    });
+  }
 
   // 弹出菜单：鼠标移上去打开，触屏点开；选完就收
   function closeMenus(except) { ui.querySelectorAll('.bp-pop.open').forEach((p) => { if (p !== except) p.classList.remove('open'); }); }
@@ -365,18 +535,8 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
   // 空格暂停；左右 5 秒，长按右键 2 倍速；上下音量（点过播放器或全屏时，否则留给页面滚动）；
   // F 全屏、M 静音、S 截图、Q 截图讲解（有讲解栏时）、E 开关讲解栏；[ ] 切集；F7 上一集、F8/F9 下一集（要按住 fn，直接按走上面的媒体键）
   let active = false; // 最后一次点的是不是播放器
-  let holding = false; // 正在长按右键 2 倍速
-  let wasPaused = false; // 长按前是暂停的：按住时播，松开再停回去
   on(document, 'pointerdown', (e) => { active = root.contains(e.target); }, { capture: true });
   const typing = () => { const el = document.activeElement; return /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName || '') || el?.isContentEditable; };
-  function release() {
-    if (!holding) return false;
-    holding = false;
-    video.playbackRate = rate;
-    root.classList.remove('bp-fasting');
-    if (wasPaused) video.pause();
-    return true;
-  }
   let rightDown = false;
   const KEYS = {
     Space: (e) => { if (!e.repeat) toggle(); },
@@ -385,17 +545,12 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
     ArrowRight: (e) => {
       rightDown = true;
       if (!e.repeat || holding) return;
-      holding = true;
-      wasPaused = video.paused;
-      video.playbackRate = 2;
-      if (wasPaused) video.play().catch(() => {});
-      $('.bp-hint').classList.remove('on');
-      root.classList.add('bp-fasting');
+      enterFast();
     },
     ArrowUp: () => setVol((video.muted ? 0 : video.volume) + 0.1, true),
     ArrowDown: () => setVol((video.muted ? 0 : video.volume) - 0.1, true),
     KeyF: (e) => { if (!e.repeat) fs(); },
-    KeyS: (e) => { if (!e.repeat) shot(); },
+    KeyS: (e) => { if (!e.repeat) shot('save'); },
     KeyM: (e) => { if (!e.repeat) mute(true); },
     ...(en ? { KeyQ: (e) => { if (!e.repeat) en.shot(); }, KeyE: (e) => { if (!e.repeat) en.toggle(); } } : {}),
     BracketLeft: (e) => { if (!e.repeat) step(-1); },
@@ -432,8 +587,13 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
 
   return {
     fs,
+    isFs: () => !!fsEl() || isWeb(),
+    exitFs,
     episode,
     hint,
+    seekBy,
+    shot,
+    syncEn,
     // 浏览器不让自动播放（比如直接刷新页面）：中间放一个大播放键
     blocked() { $('.bp-big').hidden = false; },
     destroy() {
@@ -441,6 +601,8 @@ export function deskPlayer({ video, root, t, store, eps, go, info, onShow, en })
       clearTimeout(hideTimer);
       clearTimeout(hintTimer);
       clearTimeout(clickTimer);
+      clearTimeout(holdTimer);
+      try { window.YSPhone?.keepScreenOn?.(false); } catch {}
       document.documentElement.classList.remove('webfs-on');
       action('previoustrack', null);
       action('nexttrack', null);

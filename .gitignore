@@ -5,6 +5,7 @@ data/kofa_raw.json
 config/sources.json
 state/
 tv-app/out/
+phone-app/out/
 mac-mic/out/
 tv-ime/out/
 tv-switch/out/
