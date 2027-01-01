@@ -1058,6 +1058,7 @@ function tvMove(dir) {
 }
 
 // 播放器：选好片自动全屏播；全屏时 OK 暂停/继续、左右快退快进（按住越跳越快）、返回键退出全屏
+let tvAudio = null; // 整个页面共用一个 AudioContext，换片不重开
 function tvPlayer(P, title) {
   const video = P.video;
   const playerEl = video.closest('.player');
@@ -1075,10 +1076,52 @@ function tvPlayer(P, title) {
   let hideTimer = 0;
   let pending = null; // 快进快退时先只动进度条，松手后再真正跳
   let seekTimer = 0;
+  // 音画同步：投影仪出画面要过合成和梯形校正，比出声慢，接蓝牙音箱时听起来声音抢在画面前面。
+  // 浏览器只能让声音晚、不能让画面早，所以把声音接到 WebAudio 的延迟节点上。
+  // -1 是不接（原样播）；0 及以上是接上后再多等的毫秒数。全屏时按上 / 下键调，整机记一个值。
+  const AV_KEY = 'ys.tv.avDelay';
+  const AV_STEP = 40;
+  const AV_MAX = 600;
+  let avMs = store.get(AV_KEY, -1);
+  let av = null;
+  let note = '';
+  let noteTimer = 0;
+  function avApply() {
+    if (avMs < 0 && !av) return;
+    if (!av) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        tvAudio = tvAudio || new Ctx();
+        const delay = tvAudio.createDelay(2);
+        tvAudio.createMediaElementSource(video).connect(delay);
+        delay.connect(tvAudio.destination);
+        av = delay;
+      } catch (e) {
+        avMs = -1;
+        return;
+      }
+    }
+    // 接上以后拆不下来：调回「关」只能先把多等的时间清零，重新进片才真正原样播
+    av.delayTime.value = Math.max(0, avMs) / 1000;
+    if (tvAudio.state !== 'running') tvAudio.resume().catch(() => {});
+  }
+  const avText = () => LANG === 'ko'
+    ? (avMs < 0 ? '소리 지연: 끔 (다시 재생하면 적용)' : `소리 지연 +${avMs}ms`)
+    : (avMs < 0 ? '声音延后：关（重新进片生效）' : `声音延后 +${avMs} 毫秒`);
+  P.av = (dir) => {
+    avMs = Math.max(-1, Math.min(AV_MAX, avMs < 0 ? (dir > 0 ? 0 : -1) : avMs === 0 && dir < 0 ? -1 : avMs + dir * AV_STEP));
+    store.set(AV_KEY, avMs);
+    avApply();
+    note = avText();
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { note = ''; paint(); }, 3000);
+    show();
+  };
+  video.addEventListener('play', avApply);
   function paint() {
     const d = video.duration || 0;
     const at = pending !== null ? pending : video.currentTime;
-    $('.tvosd-t', osd).textContent = document.querySelector('.w-title')?.textContent || title;
+    $('.tvosd-t', osd).textContent = note || document.querySelector('.w-title')?.textContent || title;
     $('.tvosd-st', osd).textContent = pending !== null ? (pending > video.currentTime ? '»' : '«') : video.paused ? '❚❚' : '▶';
     $('.tvosd-time', osd).textContent = `${clock(at)} / ${clock(d)}`;
     $('.tvosd-bar i', osd).style.transform = `scaleX(${d ? Math.min(1, at / d).toFixed(4) : 0})`;
@@ -1309,6 +1352,7 @@ function tvKey(e) {
   if (P && P.isFs && P.isFs()) {
     if (k === 'Enter' || k === ' ' || k === 'MediaPlayPause') P.toggle();
     else if (dir === 'left' || dir === 'right') P.seek(dir === 'left' ? -1 : 1, e.repeat);
+    else if (dir === 'up' || dir === 'down') P.av(dir === 'up' ? 1 : -1);
     else if (dir || k === 'ContextMenu') P.osd();
     else return;
     e.preventDefault();
