@@ -589,7 +589,7 @@ async function watch(params) {
     }
     // 开始和结束用同一个偏移，跨断点的句子长度不变
     const timeOf = (c) => {
-      const s = playAt(c.start / 1000) + offset / 1000;
+      const s = playAt(c.start / 1000) + (offset + avShift) / 1000; // 画面延后了多少，字幕跟着晚多少
       return [s, s + (c.end - c.start) / 1000];
     };
     function retime() {
@@ -1058,7 +1058,44 @@ function tvMove(dir) {
 }
 
 // 播放器：选好片自动全屏播；全屏时 OK 暂停/继续、左右快退快进（按住越跳越快）、返回键退出全屏
-let tvAudio = null; // 整个页面共用一个 AudioContext，换片不重开
+// 音画同步（只在投影仪上）：画面要晚多少毫秒。做法是给视频那一路缓冲加时间偏移，
+// 新追加进去的画面整体往后挪，声音不动；每个缓冲记着自己已经挪了多少，值变了只补差额
+const AV_KEY = 'ys.tv.avShift';
+let avShift = TV ? store.get(AV_KEY, 0) : 0;
+if (TV && window.MediaSource && window.SourceBuffer) {
+  let lastVideoBuf = null;
+  // 排查用：从调试口看当前视频缓冲实际挪了多少
+  window.ysAv = () => ({ shift: avShift, offset: lastVideoBuf && raw.get.call(lastVideoBuf), kernel: lastVideoBuf && lastVideoBuf.timestampOffset, video: lastVideoBuf && lastVideoBuf.buffered.length ? [lastVideoBuf.buffered.start(0), lastVideoBuf.buffered.end(lastVideoBuf.buffered.length - 1)] : null });
+  const isVideo = new WeakSet();
+  const applied = new WeakMap();
+  const add = MediaSource.prototype.addSourceBuffer;
+  MediaSource.prototype.addSourceBuffer = function (mime) {
+    const sb = add.call(this, mime);
+    if (/^video/.test(mime)) { isVideo.add(sb); lastVideoBuf = sb; }
+    return sb;
+  };
+  // 播放内核自己也会写 timestampOffset（片源时间戳不从 0 开始时），所以把这个属性包一层：
+  // 它写多少，视频那一路实际再多加 avShift；它读到的还是自己写的值
+  const raw = Object.getOwnPropertyDescriptor(SourceBuffer.prototype, 'timestampOffset');
+  Object.defineProperty(SourceBuffer.prototype, 'timestampOffset', {
+    configurable: true,
+    enumerable: true,
+    get() { return raw.get.call(this) - (applied.get(this) || 0) / 1000; },
+    set(v) {
+      const sh = isVideo.has(this) ? avShift : 0;
+      raw.set.call(this, v + sh / 1000);
+      applied.set(this, sh);
+    },
+  });
+  const append = SourceBuffer.prototype.appendBuffer;
+  SourceBuffer.prototype.appendBuffer = function (data) {
+    const was = applied.get(this) || 0;
+    if (isVideo.has(this) && was !== avShift) {
+      try { raw.set.call(this, raw.get.call(this) + (avShift - was) / 1000); applied.set(this, avShift); } catch (e) {}
+    }
+    return append.call(this, data);
+  };
+}
 function tvPlayer(P, title) {
   const video = P.video;
   const playerEl = video.closest('.player');
@@ -1076,48 +1113,24 @@ function tvPlayer(P, title) {
   let hideTimer = 0;
   let pending = null; // 快进快退时先只动进度条，松手后再真正跳
   let seekTimer = 0;
-  // 音画同步：投影仪出画面要过合成和梯形校正，比出声慢，接蓝牙音箱时听起来声音抢在画面前面。
-  // 浏览器只能让声音晚、不能让画面早，所以把声音接到 WebAudio 的延迟节点上。
-  // -1 是不接（原样播）；0 及以上是接上后再多等的毫秒数。全屏时按上 / 下键调，整机记一个值。
-  const AV_KEY = 'ys.tv.avDelay';
+  // 音画同步：蓝牙音箱自己要缓冲一会儿才出声，内核不知道，听起来画面先到、声音后到。
+  // 全屏时按上 / 下键让画面晚出来几十毫秒去等声音（avShift，整机记一个值），改完重新取一遍缓冲才生效。
   const AV_STEP = 40;
   const AV_MAX = 600;
-  let avMs = store.get(AV_KEY, -1);
-  let av = null;
   let note = '';
   let noteTimer = 0;
-  function avApply() {
-    if (avMs < 0 && !av) return;
-    if (!av) {
-      try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        tvAudio = tvAudio || new Ctx();
-        const delay = tvAudio.createDelay(2);
-        tvAudio.createMediaElementSource(video).connect(delay);
-        delay.connect(tvAudio.destination);
-        av = delay;
-      } catch (e) {
-        avMs = -1;
-        return;
-      }
-    }
-    // 接上以后拆不下来：调回「关」只能先把多等的时间清零，重新进片才真正原样播
-    av.delayTime.value = Math.max(0, avMs) / 1000;
-    if (tvAudio.state !== 'running') tvAudio.resume().catch(() => {});
-  }
-  const avText = () => LANG === 'ko'
-    ? (avMs < 0 ? '소리 지연: 끔 (다시 재생하면 적용)' : `소리 지연 +${avMs}ms`)
-    : (avMs < 0 ? '声音延后：关（重新进片生效）' : `声音延后 +${avMs} 毫秒`);
+  let avTimer = 0;
   P.av = (dir) => {
-    avMs = Math.max(-1, Math.min(AV_MAX, avMs < 0 ? (dir > 0 ? 0 : -1) : avMs === 0 && dir < 0 ? -1 : avMs + dir * AV_STEP));
-    store.set(AV_KEY, avMs);
-    avApply();
-    note = avText();
+    avShift = Math.max(0, Math.min(AV_MAX, avShift + dir * AV_STEP));
+    store.set(AV_KEY, avShift);
+    note = LANG === 'ko' ? `화면 지연 +${avShift}ms` : `画面延后 +${avShift} 毫秒`;
     clearTimeout(noteTimer);
-    noteTimer = setTimeout(() => { note = ''; paint(); }, 3000);
-    show();
+    noteTimer = setTimeout(() => { note = ''; paint(); }, 4000);
+    show(4000);
+    clearTimeout(avTimer);
+    // 连按时等手停了再重取，免得每按一下都清一次缓冲
+    avTimer = setTimeout(() => { if (P.hls) P.hls.currentLevel = P.hls.currentLevel; }, 900);
   };
-  video.addEventListener('play', avApply);
   function paint() {
     const d = video.duration || 0;
     const at = pending !== null ? pending : video.currentTime;
